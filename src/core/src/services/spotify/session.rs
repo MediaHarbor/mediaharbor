@@ -7,9 +7,10 @@ use hmac::Mac;
 use reqwest::{header::HeaderMap, Client, ClientBuilder};
 use serde_json::{json, Value};
 use sha1::Sha1;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::BufReader;
 use tokio::process::Command;
 
+use crate::drm::widevine_cdm::{self, WidevineDevice};
 use crate::errors::{MhError, MhResult};
 use crate::http_client::UA_CHROME_LATEST;
 use crate::services::common::ids::now_millis;
@@ -25,6 +26,8 @@ const STORAGE_RESOLVE_PATH: &str =
     "/storage-resolve/v2/files/audio/interactive/{formatId}/{fileId}?version=10000000&product=9&platform=39&alt=json";
 const PRODUCT_STATE_PATH: &str = "/melody/v1/product_state?market=from_token";
 const WIDEVINE_LICENSE_PATH: &str = "/widevine-license/v1/audio/license";
+/// `License.KeyContainer.KeyType.CONTENT`.
+const CONTENT_KEY_TYPE: i32 = 2;
 
 const CLIENT_VERSION: &str = "1.2.70.61.g856ccd63";
 const UA_ANDROID: &str = "Spotify/8.9.86.551 Android/34 (Google Pixel 8)";
@@ -531,13 +534,11 @@ impl LibrespotService {
     pub async fn debug_raw_license_post(
         &mut self,
         file_id: &str,
-        venv_python: &std::path::Path,
     ) -> MhResult<(u16, Vec<(String, String)>, u64)> {
         let (pssh, access_token, client_token) = self._pssh_and_creds(file_id).await?;
 
-        let challenge_bytes = self
-            ._generate_widevine_challenge(&pssh, venv_python)
-            .await?;
+        let device = self._load_widevine_device().await?;
+        let (challenge_bytes, _) = Self::_widevine_challenge(&device, &pssh)?;
 
         let license_resp = self
             .client
@@ -758,22 +759,15 @@ impl LibrespotService {
         }))
     }
 
-    pub async fn get_track_stream(
-        &mut self,
-        track_id: &str,
-        venv_python: Option<&Path>,
-    ) -> MhResult<(Bytes, String)> {
+    pub async fn get_track_stream(&mut self, track_id: &str) -> MhResult<(Bytes, String)> {
         if !self.is_logged_in() {
             return Err(MhError::Auth("Spotify account not connected".into()));
         }
         let already_clamped = self.is_known_free() || self.license_clamp_medium;
-        match self
-            ._stream_media(track_id, "track", venv_python, None, None)
-            .await
-        {
+        match self._stream_media(track_id, "track", None, None).await {
             Err(MhError::Forbidden(_)) if !already_clamped => {
                 self.license_clamp_medium = true;
-                self._stream_media(track_id, "track", venv_python, Some("aac-medium"), None)
+                self._stream_media(track_id, "track", Some("aac-medium"), None)
                     .await
             }
             other => other,
@@ -784,7 +778,6 @@ impl LibrespotService {
         &mut self,
         track_id: &str,
         preferred_quality: &str,
-        venv_python: Option<&Path>,
         progress: Option<&crate::downloads::ByteProgress>,
         download_mode: &str,
     ) -> MhResult<(Bytes, String)> {
@@ -794,18 +787,12 @@ impl LibrespotService {
         }
         let already_clamped = self.is_known_free() || self.license_clamp_medium;
         match self
-            ._stream_media(
-                track_id,
-                "track",
-                venv_python,
-                Some(preferred_quality),
-                progress,
-            )
+            ._stream_media(track_id, "track", Some(preferred_quality), progress)
             .await
         {
             Err(MhError::Forbidden(_)) if !already_clamped && preferred_quality != "aac-medium" => {
                 self.license_clamp_medium = true;
-                self._stream_media(track_id, "track", venv_python, Some("aac-medium"), progress)
+                self._stream_media(track_id, "track", Some("aac-medium"), progress)
                     .await
             }
             other => other,
@@ -835,8 +822,7 @@ impl LibrespotService {
         if !self.is_logged_in() {
             return Err(MhError::Auth("Spotify account not connected".into()));
         }
-        self._stream_media(episode_id, "episode", None, None, None)
-            .await
+        self._stream_media(episode_id, "episode", None, None).await
     }
 
     fn _extract_sp_dc(content: &str) -> Option<String> {
@@ -2309,17 +2295,13 @@ impl LibrespotService {
         &mut self,
         cdn_url: &str,
         file_id: &str,
-        venv_python: Option<&Path>,
         progress: Option<&crate::downloads::ByteProgress>,
     ) -> MhResult<Bytes> {
-        let venv_python = venv_python
-            .ok_or_else(|| MhError::Other("venv_python required for Widevine decryption".into()))?;
-
         let cached_key = self.key_cache.get(file_id).map(|r| r.clone());
         let (decrypt_key_hex, was_cached) = match cached_key {
             Some(k) => (k, true),
             None => {
-                let key = self._fetch_widevine_key(file_id, venv_python).await?;
+                let key = self._fetch_widevine_key(file_id).await?;
                 self.key_cache.insert(file_id.to_string(), key.clone());
                 self.persist_key_cache();
                 (key, false)
@@ -2340,7 +2322,7 @@ impl LibrespotService {
                 format!("Cached Widevine key for {file_id} produced no output; re-licensing"),
             );
             self.key_cache.remove(file_id);
-            let key = self._fetch_widevine_key(file_id, venv_python).await?;
+            let key = self._fetch_widevine_key(file_id).await?;
             self.key_cache.insert(file_id.to_string(), key.clone());
             self.persist_key_cache();
             return if direct {
@@ -2353,11 +2335,19 @@ impl LibrespotService {
         Ok(buf)
     }
 
-    async fn _fetch_widevine_key(&mut self, file_id: &str, venv_python: &Path) -> MhResult<String> {
+    async fn _fetch_widevine_key(&mut self, file_id: &str) -> MhResult<String> {
         let (pssh, access_token, client_token) = self._pssh_and_creds(file_id).await?;
+        let device = self._load_widevine_device().await?;
+        let (challenge, session) = Self::_widevine_challenge(&device, &pssh)?;
+        let license = self
+            ._post_widevine_license(challenge, &access_token, &client_token)
+            .await?;
 
-        self._get_widevine_key_via_python(&pssh, venv_python, &access_token, &client_token)
-            .await
+        widevine_cdm::parse_license(&device, &session, &license)?
+            .iter()
+            .find(|k| k.key_type == CONTENT_KEY_TYPE)
+            .map(|k| hex::encode(&k.key))
+            .ok_or_else(|| MhError::Crypto("No content keys in license response".into()))
     }
 
     /// Fetches the CDN file first so the UI gets a real byte total, then decrypts
@@ -2477,70 +2467,39 @@ impl LibrespotService {
         Ok(Bytes::from(buf))
     }
 
-    async fn _get_widevine_key_via_python(
-        &self,
+    /// Loads the `.wvd` the user configured; nothing is bundled with the app.
+    async fn _load_widevine_device(&self) -> MhResult<WidevineDevice> {
+        let wvd = self.wvd_path.as_deref().unwrap_or("");
+        if wvd.is_empty() {
+            return Err(MhError::Other(
+                "Widevine device file (.wvd) not configured. Set the path in Settings → Spotify → Widevine Device Path.".into()
+            ));
+        }
+        let bytes = tokio::fs::read(wvd).await.map_err(|e| {
+            MhError::Other(format!("Cannot read the Widevine device file {wvd}: {e}"))
+        })?;
+        WidevineDevice::from_wvd_bytes(&bytes)
+    }
+
+    fn _widevine_challenge(
+        device: &WidevineDevice,
         pssh: &str,
-        venv_python: &Path,
+    ) -> MhResult<(Vec<u8>, widevine_cdm::Session)> {
+        let pssh_raw = B64
+            .decode(pssh.trim())
+            .map_err(|e| MhError::Parse(format!("pssh b64: {e}")))?;
+        let init_data = widevine_cdm::pssh_init_data(&pssh_raw);
+        let request_time = (now_millis() / 1000) as i64;
+        let request_id = widevine_cdm::make_request_id(device.is_android(), request_time as u64);
+        widevine_cdm::build_challenge(device, &init_data, &request_id, request_time, None)
+    }
+
+    async fn _post_widevine_license(
+        &self,
+        challenge_bytes: Vec<u8>,
         access_token: &str,
         client_token: &str,
-    ) -> MhResult<String> {
-        let py_script = r#"
-import sys, json, base64
-from pywidevine import PSSH, Cdm, Device
-
-args = json.loads(sys.stdin.readline())
-device = Device.load(args["wvd_path"])
-cdm = Cdm.from_device(device)
-session_id = cdm.open()
-pssh_obj = PSSH(args["pssh"])
-challenge = cdm.get_license_challenge(session_id, pssh_obj)
-
-sys.stdout.write(json.dumps({"challenge": base64.b64encode(challenge).decode()}) + "\n")
-sys.stdout.flush()
-
-license_line = sys.stdin.readline().strip()
-license_b64 = json.loads(license_line)["license"]
-license_bytes = base64.b64decode(license_b64)
-
-cdm.parse_license(session_id, license_bytes)
-keys = [k for k in cdm.get_keys(session_id) if k.type == "CONTENT"]
-cdm.close(session_id)
-
-if not keys:
-    sys.stdout.write(json.dumps({"error": "No content keys in license response"}) + "\n")
-    sys.exit(1)
-
-kid_hex = keys[0].kid.hex if isinstance(keys[0].kid.hex, str) else keys[0].kid.hex()
-key_hex = keys[0].key.hex() if callable(keys[0].key.hex) else keys[0].key.hex
-sys.stdout.write(json.dumps({"key": key_hex, "kid": kid_hex}) + "\n")
-"#;
-
-        let (mut child, mut stdin, mut stderr_pipe) =
-            self._spawn_pywidevine(pssh, venv_python, py_script).await?;
-
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| MhError::Subprocess("No stdout from pywidevine".into()))?;
-
-        let mut lines = BufReader::new(stdout).lines();
-        let challenge_line = match lines.next_line().await? {
-            Some(line) => line,
-            None => {
-                let stderr = Self::_drain_pywidevine_stderr(&mut stderr_pipe).await;
-                return Err(Self::_pywidevine_failure("challenge", &stderr));
-            }
-        };
-
-        let challenge_data: Value = serde_json::from_str(&challenge_line)?;
-        let challenge_b64 = challenge_data["challenge"]
-            .as_str()
-            .ok_or_else(|| MhError::Subprocess("No challenge field".into()))?;
-
-        let challenge_bytes = B64
-            .decode(challenge_b64)
-            .map_err(|e| MhError::Crypto(format!("base64 decode challenge: {e}")))?;
-
+    ) -> MhResult<Bytes> {
         let mut attempt = 0u32;
         let license_bytes = loop {
             let license_resp = self
@@ -2610,155 +2569,7 @@ sys.stdout.write(json.dumps({"key": key_hex, "kid": kid_hex}) + "\n")
             }
             return Err(MhError::Other(body));
         };
-        let license_b64 = B64.encode(&license_bytes);
-        let license_input = serde_json::to_string(&json!({ "license": license_b64 }))? + "\n";
-
-        stdin.write_all(license_input.as_bytes()).await?;
-        drop(stdin);
-
-        let result_line = match lines.next_line().await? {
-            Some(line) => line,
-            None => {
-                let stderr = Self::_drain_pywidevine_stderr(&mut stderr_pipe).await;
-                return Err(Self::_pywidevine_failure("result", &stderr));
-            }
-        };
-
-        let result: Value = serde_json::from_str(&result_line)?;
-        if let Some(err) = result["error"].as_str() {
-            return Err(MhError::Crypto(err.to_string()));
-        }
-
-        result["key"]
-            .as_str()
-            .map(String::from)
-            .ok_or_else(|| MhError::Crypto("No key in pywidevine result".into()))
-    }
-
-    async fn _generate_widevine_challenge(
-        &self,
-        pssh: &str,
-        venv_python: &Path,
-    ) -> MhResult<Vec<u8>> {
-        let py_script = r#"
-import sys, json, base64
-from pywidevine import PSSH, Cdm, Device
-
-args = json.loads(sys.stdin.readline())
-device = Device.load(args["wvd_path"])
-cdm = Cdm.from_device(device)
-session_id = cdm.open()
-pssh_obj = PSSH(args["pssh"])
-challenge = cdm.get_license_challenge(session_id, pssh_obj)
-
-sys.stdout.write(json.dumps({"challenge": base64.b64encode(challenge).decode()}) + "\n")
-sys.stdout.flush()
-"#;
-
-        let (mut child, stdin, mut stderr_pipe) =
-            self._spawn_pywidevine(pssh, venv_python, py_script).await?;
-        drop(stdin);
-
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| MhError::Subprocess("No stdout from pywidevine".into()))?;
-
-        let mut lines = BufReader::new(stdout).lines();
-        let challenge_line = match lines.next_line().await? {
-            Some(line) => line,
-            None => {
-                let stderr = Self::_drain_pywidevine_stderr(&mut stderr_pipe).await;
-                return Err(Self::_pywidevine_failure("challenge", &stderr));
-            }
-        };
-
-        let challenge_data: Value = serde_json::from_str(&challenge_line)?;
-        let challenge_b64 = challenge_data["challenge"]
-            .as_str()
-            .ok_or_else(|| MhError::Subprocess("No challenge field".into()))?;
-
-        let challenge_bytes = B64
-            .decode(challenge_b64)
-            .map_err(|e| MhError::Crypto(format!("base64 decode challenge: {e}")))?;
-
-        drop(child);
-        Ok(challenge_bytes)
-    }
-
-    /// Spawn the bundled Python with `script` and return the live child with its pipes.
-    async fn _spawn_pywidevine(
-        &self,
-        pssh: &str,
-        venv_python: &Path,
-        py_script: &str,
-    ) -> MhResult<(
-        tokio::process::Child,
-        tokio::process::ChildStdin,
-        Option<tokio::process::ChildStderr>,
-    )> {
-        let wvd = self.wvd_path.as_deref().unwrap_or("");
-        if wvd.is_empty() {
-            return Err(MhError::Other(
-                "Widevine device file (.wvd) not configured. Set the path in Settings → Spotify → Widevine Device Path.".into()
-            ));
-        }
-        let input_json = serde_json::to_string(&json!({
-            "pssh": pssh,
-            "wvd_path": wvd
-        }))? + "\n";
-
-        let mut py_cmd = Command::new(venv_python);
-        py_cmd
-            .arg("-c")
-            .arg(py_script)
-            .envs(crate::venv_manager::python_env())
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
-        crate::subprocess::apply_no_window(&mut py_cmd);
-        let mut child = py_cmd
-            .spawn()
-            .map_err(|e| MhError::Subprocess(format!("pywidevine spawn failed: {e}")))?;
-
-        let stderr_pipe = child.stderr.take();
-
-        let mut stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| MhError::Subprocess("No stdin for pywidevine".into()))?;
-        stdin.write_all(input_json.as_bytes()).await?;
-
-        Ok((child, stdin, stderr_pipe))
-    }
-
-    async fn _drain_pywidevine_stderr(stderr: &mut Option<tokio::process::ChildStderr>) -> String {
-        let Some(mut pipe) = stderr.take() else {
-            return String::new();
-        };
-        let mut buf = String::new();
-        let _ = tokio::io::AsyncReadExt::read_to_string(&mut pipe, &mut buf).await;
-        buf.trim().to_string()
-    }
-
-    fn _pywidevine_failure(stage: &str, stderr: &str) -> MhError {
-        let hint = if stderr.contains("No module named 'pywidevine'")
-            || stderr.contains("ModuleNotFoundError")
-        {
-            " The bundled Python environment is missing pywidevine — \
-             reinstall the Spotify dependency from the Dependencies page."
-        } else {
-            ""
-        };
-        if stderr.is_empty() {
-            MhError::Subprocess(format!(
-                "pywidevine exited without emitting a {stage} and produced no stderr.{hint}"
-            ))
-        } else {
-            MhError::Subprocess(format!(
-                "pywidevine failed before emitting a {stage}.{hint} stderr: {stderr}"
-            ))
-        }
+        Ok(license_bytes)
     }
 
     fn _select_relinked_manifest(
@@ -2797,7 +2608,6 @@ sys.stdout.flush()
         &mut self,
         media_id: &str,
         media_type: &str,
-        venv_python: Option<&Path>,
         preferred_quality: Option<&str>,
         progress: Option<&crate::downloads::ByteProgress>,
     ) -> MhResult<(Bytes, String)> {
@@ -3193,7 +3003,7 @@ sys.stdout.flush()
         }
 
         let bytes = self
-            ._stream_mp4_with_widevine(&cdn_url, &fid, venv_python, progress)
+            ._stream_mp4_with_widevine(&cdn_url, &fid, progress)
             .await?;
         let content_type = match chosen_bitrate_kbps {
             Some(kbps) => format!("audio/aac; bitrate={}", kbps * 1000),

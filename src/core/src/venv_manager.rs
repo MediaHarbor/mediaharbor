@@ -841,7 +841,6 @@ const MANAGED_TOOLS: &[(&str, &str)] = &[
     ("isodate", "isodate"),
     ("gamdl", "gamdl"),
     ("votify", "votify[librespot]"),
-    ("pywidevine", "pywidevine"),
 ];
 
 fn venv_lock() -> &'static tokio::sync::Mutex<()> {

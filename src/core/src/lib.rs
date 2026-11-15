@@ -2880,7 +2880,7 @@ const PIP_DEPS: &[PipDep] = &[
         aliases: &["spotify", "votify"],
         status_key: "spotify",
         label: "votify",
-        packages: &["votify[librespot]", "pywidevine", "certifi"],
+        packages: &["votify[librespot]", "certifi"],
         installed_when: &["votify", "librespot"],
         path_binary: "votify",
         skip_install_if_on_path: false,

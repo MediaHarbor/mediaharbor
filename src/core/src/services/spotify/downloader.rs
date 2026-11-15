@@ -12,7 +12,6 @@ use crate::services::common::download::{
 };
 use crate::services::spotify::rate_limit::LicenseRateLimiter;
 use crate::services::spotify::session::LibrespotService;
-use crate::venv_manager;
 
 pub struct SpotifyDownloader {
     librespot: Arc<RwLock<LibrespotService>>,
@@ -72,11 +71,6 @@ impl DownloadProvider for SpotifyDownloader {
 
             let librespot = self.librespot.clone();
             let license_limiter = self.license_limiter.clone();
-            let venv_py = if venv_manager::is_venv_ready() {
-                Some(venv_manager::get_venv_python())
-            } else {
-                None
-            };
             let quality_override = req.meta.quality.clone();
             let user_data = ctx.user_data.clone();
             let skip_enabled =
@@ -91,7 +85,6 @@ impl DownloadProvider for SpotifyDownloader {
                     &settings,
                     librespot,
                     license_limiter,
-                    venv_py,
                     user_data,
                     &req.url,
                     quality_override.as_deref(),

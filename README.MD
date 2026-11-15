@@ -104,7 +104,7 @@ The **Dependencies** page in the sidebar installs and updates the tools MediaHar
 | Python 3.10+ | Required. Runs yt-dlp, votify and gamdl in MediaHarbor's own environment |
 | FFmpeg | Required. Converts and remuxes audio and video |
 | yt-dlp | Required. Downloads and streams YouTube, YouTube Music and other sites |
-| Spotify (votify and pywidevine) | Spotify playback and downloads |
+| Spotify (votify) | Spotify downloads with the votify backend |
 | Apple Music (gamdl) | Apple Music downloads with the gamdl backend |
 | Deno | Solving YouTube's JavaScript challenges in yt-dlp |
 | aria2c | Faster, multi-connection yt-dlp downloads |

@@ -270,7 +270,6 @@ pub async fn download_with_native_spotify(
     settings: &Settings,
     librespot: Arc<RwLock<LibrespotService>>,
     license_limiter: std::sync::Arc<crate::services::spotify::rate_limit::LicenseRateLimiter>,
-    venv_python: Option<PathBuf>,
     user_data: PathBuf,
     url: &str,
     quality: Option<&str>,
@@ -488,7 +487,6 @@ pub async fn download_with_native_spotify(
             let fut = svc.get_track_stream_for_download(
                 tid,
                 &quality,
-                venv_python.as_deref(),
                 Some(&bp),
                 &settings.spotify_audio_download_mode,
             );
