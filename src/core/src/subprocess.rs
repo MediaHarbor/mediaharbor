@@ -24,10 +24,37 @@ pub struct SubprocessHandle {
 }
 
 impl SubprocessHandle {
+    /// Kills the child and everything it started (yt-dlp's ffmpeg, a JS runtime),
+    /// then reaps the child.
     pub async fn kill(&mut self) {
         self.cancelled.store(true, Ordering::Relaxed);
+        kill_process_group(&self.child);
         let _ = self.child.kill().await;
     }
+}
+
+/// Starts the child as the leader of its own process group, so [`kill_process_group`]
+/// reaches its descendants. They stop receiving the terminal's Ctrl-C, which only
+/// matters when the desktop app is run from a shell.
+fn own_process_group(cmd: &mut Command) {
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(not(unix))]
+    let _ = cmd;
+}
+
+fn kill_process_group(child: &Child) {
+    // `id()` is None once the child is reaped; until then its pid, which is also the
+    // group id, cannot have been handed to another process.
+    #[cfg(unix)]
+    if let Some(pid) = child.id().and_then(|p| libc::pid_t::try_from(p).ok()) {
+        // SAFETY: killpg only sends a signal; no memory is shared.
+        unsafe {
+            libc::killpg(pid, libc::SIGKILL);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = child;
 }
 
 pub type LineSender = mpsc::Sender<(LineSource, String)>;
@@ -144,6 +171,7 @@ pub async fn spawn_with_output_opts(
         .stdin(Stdio::piped());
 
     apply_no_window(&mut cmd);
+    own_process_group(&mut cmd);
 
     // Applied first so a caller's own vars override it; harmless for the non-Python
     // programs (ffmpeg and friends) that also come through here.
@@ -238,6 +266,7 @@ pub async fn run_to_completion(
         .stdin(Stdio::null());
 
     apply_no_window(&mut cmd);
+    own_process_group(&mut cmd);
 
     cmd.envs(crate::venv_manager::python_env());
     if let Some(vars) = env {
@@ -304,6 +333,36 @@ mod tests {
             cut("  [download] 12%  ", LineMode::NewlineOrCarriageReturn).as_deref(),
             Some("[download] 12%")
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_takes_the_grandchildren_with_it() {
+        let (tx, mut rx) = mpsc::channel(16);
+        let mut handle =
+            spawn_with_output("sh", &["-c", "sleep 30 & echo $!; wait"], None, None, tx)
+                .await
+                .expect("spawn sh");
+        let grandchild: libc::pid_t = loop {
+            match rx.recv().await {
+                Some((LineSource::Stdout, line)) => break line.trim().parse().expect("pid"),
+                Some(_) => continue,
+                None => panic!("sh exited without printing the pid"),
+            }
+        };
+
+        handle.kill().await;
+
+        // The orphaned sleep is reaped by init, so give that a moment.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        // SAFETY: signal 0 only checks that the pid exists.
+        while unsafe { libc::kill(grandchild, 0) } == 0 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "grandchild {grandchild} outlived the kill"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
     }
 
     #[test]

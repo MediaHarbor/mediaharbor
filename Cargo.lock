@@ -3145,6 +3145,7 @@ dependencies = [
  "hmac",
  "image",
  "jwalk",
+ "libc",
  "lofty",
  "lzma-rust2",
  "md-5",

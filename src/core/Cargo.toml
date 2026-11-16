@@ -107,6 +107,10 @@ oxideav-wma = "0.0.4"
 oxideav-tta = "0.0.4"
 oxideav-ogg = "0.1.8"
 
+# killpg, to cancel a downloader together with its children.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tokio-test = "0.4"
 wiremock = "0.6"
