@@ -167,6 +167,13 @@ impl RadioStore {
         Ok(())
     }
 
+    /// Stores a station fresh from its directory and returns it as the user has
+    /// it: with their edits, cover and headers, which the directory never carries.
+    pub fn remember_and_get(db: &LibraryDb, station: &Station) -> MhResult<Station> {
+        Self::remember(db, station)?;
+        Ok(Self::get(db, &station.key)?.unwrap_or_else(|| station.clone()))
+    }
+
     pub fn set_favorite(db: &LibraryDb, key: &str, favorite: bool) -> MhResult<()> {
         let conn = db.conn().lock().unwrap();
         conn.execute(
@@ -736,6 +743,34 @@ mod tests {
             .into_iter()
             .map(|s| s.name)
             .collect()
+    }
+
+    #[test]
+    fn a_refreshed_station_comes_back_with_the_users_edits_and_headers() {
+        let (db, _d) = tmp_db();
+        let fresh = station("radiobrowser", "abc", "Directory Name");
+        RadioStore::remember(&db, &fresh).unwrap();
+        RadioStore::update(
+            &db,
+            &fresh.key,
+            &StationEdit {
+                fields: StationOverrides {
+                    name: Some("My Name".into()),
+                    stream_url: Some("https://mine.example/live".into()),
+                    ..Default::default()
+                },
+                headers: Some([("Referer".to_string(), "https://r.example".to_string())].into()),
+            },
+        )
+        .unwrap();
+        RadioStore::set_cover(&db, &fresh.key, Some("c0ffee")).unwrap();
+
+        let played = RadioStore::remember_and_get(&db, &fresh).unwrap();
+        assert_eq!(played.name, "My Name");
+        assert_eq!(played.stream_url, "https://mine.example/live");
+        assert_eq!(played.headers["Referer"], "https://r.example");
+        assert_eq!(played.cover_id.as_deref(), Some("c0ffee"));
+        assert_eq!(played.favicon, fresh.favicon, "untouched fields track upstream");
     }
 
     #[test]

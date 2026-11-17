@@ -38,10 +38,7 @@ impl PlaybackProvider for RadioPlayback {
 
         let station = match &directory {
             Some(dir) => match dir.resolve(source_id).await {
-                Ok(Some(fresh)) => {
-                    RadioStore::remember(library.db(), &fresh)?;
-                    Some(fresh)
-                }
+                Ok(Some(fresh)) => Some(RadioStore::remember_and_get(library.db(), &fresh)?),
                 // The directory being unreachable should not stop a favourite
                 // from playing.
                 _ => stored,
