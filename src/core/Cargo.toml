@@ -58,7 +58,7 @@ thread-priority = "3"
 dirs = "6"
 
 # `lzma` for third-party ffmpeg archives; no `zstd`, which needs a C build dep.
-zip = { version = "8", default-features = false, features = ["deflate", "lzma"] }
+zip = { version = "9", default-features = false, features = ["deflate", "lzma"] }
 tar = "0.4"
 flate2 = "1"
 lzma-rust2 = { version = "0.16", default-features = false, features = ["std", "xz"] }
