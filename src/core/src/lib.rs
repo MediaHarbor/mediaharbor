@@ -1448,16 +1448,19 @@ impl BackendState {
             };
         }
 
-        let cookie_changed = {
+        let (cookie_changed, spotify_cookies_changed) = {
             let old = self.settings.read().await;
             if old.qobuz_email_or_userid != req.settings.qobuz_email_or_userid
                 || old.qobuz_password_or_token != req.settings.qobuz_password_or_token
             {
                 *self.qobuz_client_cache.write().await = None;
             }
-            old.cookies != req.settings.cookies
-                || old.use_cookies != req.settings.use_cookies
-                || old.cookies_from_browser != req.settings.cookies_from_browser
+            (
+                old.cookies != req.settings.cookies
+                    || old.use_cookies != req.settings.use_cookies
+                    || old.cookies_from_browser != req.settings.cookies_from_browser,
+                old.spotify_cookies_path != req.settings.spotify_cookies_path,
+            )
         };
 
         {
@@ -1479,10 +1482,31 @@ impl BackendState {
             } else {
                 Some(req.settings.spotify_wvd_path.clone())
             };
-            if !req.settings.spotify_cookies_path.is_empty() {
+            if spotify_cookies_changed && !req.settings.spotify_cookies_path.is_empty() {
                 let path = PathBuf::from(&req.settings.spotify_cookies_path);
-                let _ = svc.login_from_cookies(&path).await;
+                if let Err(e) = svc.login_from_cookies(&path).await {
+                    self.emitter.emit_log(&ipc_contract::BackendLogEvent::error(
+                        "spotify",
+                        "Spotify",
+                        format!("Spotify cookie login failed: {e}"),
+                    ));
+                }
             }
+        }
+
+        if spotify_cookies_changed {
+            let health = self.credentials_health.clone();
+            let settings_arc = self.settings.clone();
+            let librespot = self.librespot.clone();
+            tokio::spawn(async move {
+                health
+                    .recheck(
+                        crate::services::common::library::ServicePlatform::Spotify,
+                        &settings_arc,
+                        Some(&librespot),
+                    )
+                    .await;
+            });
         }
 
         if cookie_changed {
@@ -1570,8 +1594,37 @@ impl BackendState {
             let s = self.settings.read().await;
             PathBuf::from(&s.spotify_cookies_path)
         };
-        let profile = svc.login_from_cookies(&cookies_path).await?;
+        let profile = svc
+            .login_from_cookies(&cookies_path)
+            .await
+            .inspect_err(|e| {
+                self.emitter.emit_log(&ipc_contract::BackendLogEvent::error(
+                    "spotify",
+                    "Spotify",
+                    format!("Spotify login failed: {e}"),
+                ));
+            })?;
         Ok(ipc_contract::SpotifyOAuthLoginResponse { profile })
+    }
+
+    pub async fn inspect_spotify_cookies(
+        &self,
+        req: ipc_contract::InspectSpotifyCookiesRequest,
+    ) -> ipc_contract::InspectSpotifyCookiesResponse {
+        use crate::auth::netscape;
+        let problem = match netscape::parse_all(std::path::Path::new(req.path.trim())) {
+            Err(e) => Some(e.to_string()),
+            Ok(rows) => match netscape::find(&rows, "sp_dc", Some("spotify.com")) {
+                None => Some(services::spotify::session::missing_sp_dc_message(&rows)),
+                Some(r) if r.expires > 0 && r.expires < chrono::Utc::now().timestamp() => Some(
+                    "The sp_dc cookie in this file has expired. Log in at open.spotify.com \
+                     and export the cookies again."
+                        .into(),
+                ),
+                Some(_) => None,
+            },
+        };
+        ipc_contract::InspectSpotifyCookiesResponse { problem }
     }
 
     pub async fn spotify_oauth_logout(&self) -> ipc_contract::SpotifyOAuthLogoutResponse {

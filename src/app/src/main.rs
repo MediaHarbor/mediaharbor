@@ -146,6 +146,7 @@ tauri_delegates! {
     player_set_spectrum_enabled(ipc_contract::PlayerSpectrumRequest) -> ();
     player_list_devices -> ipc_contract::PlayerDevicesResponse;
     spotify_oauth_login -> ipc_contract::SpotifyOAuthLoginResponse;
+    infallible inspect_spotify_cookies(ipc_contract::InspectSpotifyCookiesRequest) -> ipc_contract::InspectSpotifyCookiesResponse;
     infallible spotify_oauth_logout -> ipc_contract::SpotifyOAuthLogoutResponse;
     infallible spotify_oauth_status -> ipc_contract::SpotifyOAuthStatusResponse;
     infallible spotify_get_token -> ipc_contract::SpotifyGetTokenResponse;
@@ -912,6 +913,7 @@ fn main() {
             media_controls::media_set_metadata,
             media_controls::media_set_playback,
             spotify_oauth_login,
+            inspect_spotify_cookies,
             spotify_oauth_logout,
             spotify_oauth_status,
             spotify_get_token,

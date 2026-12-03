@@ -2134,6 +2134,27 @@ function SpotifyTab({
 }) {
   const [loginStatus, setLoginStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [loginMessage, setLoginMessage] = useState('');
+  const [cookieProblem, setCookieProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    const path = s.spotify_cookies_path?.trim();
+    if (!path) {
+      setCookieProblem(null);
+      return;
+    }
+    let cancelled = false;
+    tauriAPI.spotifyAccount
+      ?.inspectCookies(path)
+      .then((problem) => {
+        if (!cancelled) setCookieProblem(problem);
+      })
+      .catch((err: unknown) => {
+        logWarning('settings', 'Spotify cookies check failed', errorDetail(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [s.spotify_cookies_path]);
 
   useEffect(() => {
     if (!s.spotify_cookies_path) return;
@@ -2163,12 +2184,17 @@ function SpotifyTab({
     setLoginStatus('loading');
     setLoginMessage('Opening Spotify login…');
     try {
+      const saved = await tauriAPI.settings.get();
+      if (saved && saved.spotify_cookies_path !== s.spotify_cookies_path) {
+        await tauriAPI.settings.set({ ...saved, spotify_cookies_path: s.spotify_cookies_path });
+      }
       const result = await tauriAPI.spotifyAccount?.login();
       setLoginStatus('success');
       setLoginMessage(`Connected as ${result?.name || result?.id || 'Spotify user'}`);
     } catch (err: unknown) {
       setLoginStatus('error');
       setLoginMessage(errorMessage(err));
+      logError('settings', 'Spotify login failed', errorDetail(err));
     }
   };
 
@@ -2224,6 +2250,12 @@ function SpotifyTab({
           placeholder="Path to spotify.com cookies.txt"
           on={browseFile}
         />
+        {cookieProblem && (
+          <div className="flex items-start gap-2 rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-sm text-amber-500">
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+            <span>{cookieProblem}</span>
+          </div>
+        )}
         <Pth
           k="spotify_wvd_path"
           label="WVD Path"

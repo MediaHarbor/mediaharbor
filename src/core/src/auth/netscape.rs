@@ -10,35 +10,47 @@ use tokio::sync::Mutex;
 
 use crate::errors::{MhError, MhResult};
 
+const HTTP_ONLY_PREFIX: &str = "#HttpOnly_";
+
 pub fn cookie_expiry(path: &Path, name: &str, domain_suffix: Option<&str>) -> Option<Option<i64>> {
-    let txt = fs::read_to_string(path).ok()?;
-    for line in txt.lines() {
-        let line = line.trim_start();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let parts: Vec<&str> = line.split('\t').collect();
-        if parts.len() < 7 {
-            continue;
-        }
-        if parts[5] != name {
-            continue;
-        }
-        if let Some(suffix) = domain_suffix {
-            let dom = parts[0].trim_start_matches('.');
-            let want = suffix.trim_start_matches('.');
-            if !(dom == want || dom.ends_with(&format!(".{want}"))) {
-                continue;
-            }
-        }
-        let exp: i64 = parts[4].parse().unwrap_or(0);
-        return Some(if exp > 0 { Some(exp) } else { None });
+    let rows = parse_all(path).ok()?;
+    let row = find(&rows, name, domain_suffix)?;
+    Some((row.expires > 0).then_some(row.expires))
+}
+
+pub fn find<'a>(
+    rows: &'a [CookieRow],
+    name: &str,
+    domain_suffix: Option<&str>,
+) -> Option<&'a CookieRow> {
+    rows.iter().find(|r| {
+        r.name == name
+            && domain_suffix.is_none_or(|suffix| {
+                let dom = r.domain.trim_start_matches('.');
+                let want = suffix.trim_start_matches('.');
+                dom == want || dom.ends_with(&format!(".{want}"))
+            })
+    })
+}
+
+pub fn read_text(path: &Path) -> MhResult<String> {
+    let bytes = fs::read(path).map_err(MhError::Io)?;
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        return Err(MhError::Parse(
+            "The cookies file is saved as UTF-16. Save it as UTF-8 and import it again.".into(),
+        ));
     }
-    None
+    let text = String::from_utf8(bytes)
+        .map_err(|_| MhError::Parse("The cookies file is not a UTF-8 text file.".into()))?;
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_string(),
+        None => text,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CookieRow {
+    pub http_only: bool,
     pub domain: String,
     pub include_subdomains: bool,
     pub path: String,
@@ -51,7 +63,8 @@ pub struct CookieRow {
 impl CookieRow {
     fn to_line(&self) -> String {
         format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            if self.http_only { HTTP_ONLY_PREFIX } else { "" },
             self.domain,
             if self.include_subdomains {
                 "TRUE"
@@ -68,19 +81,25 @@ impl CookieRow {
 }
 
 pub fn parse_all(path: &Path) -> MhResult<Vec<CookieRow>> {
-    let txt = fs::read_to_string(path).map_err(MhError::Io)?;
+    Ok(parse_text(&read_text(path)?))
+}
+
+pub fn parse_text(txt: &str) -> Vec<CookieRow> {
     let mut rows = Vec::new();
     for line in txt.lines() {
         let raw = line.trim_end_matches(['\r', '\n']);
         let trimmed = raw.trim_start();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        let parts: Vec<&str> = raw.split('\t').collect();
+        let (http_only, body) = match trimmed.strip_prefix(HTTP_ONLY_PREFIX) {
+            Some(rest) => (true, rest),
+            None if trimmed.is_empty() || trimmed.starts_with('#') => continue,
+            None => (false, raw),
+        };
+        let parts: Vec<&str> = body.split('\t').collect();
         if parts.len() < 7 {
             continue;
         }
         rows.push(CookieRow {
+            http_only,
             domain: parts[0].to_string(),
             include_subdomains: parts[1].eq_ignore_ascii_case("TRUE"),
             path: parts[2].to_string(),
@@ -90,7 +109,7 @@ pub fn parse_all(path: &Path) -> MhResult<Vec<CookieRow>> {
             value: parts[6..].join("\t"),
         });
     }
-    Ok(rows)
+    rows
 }
 
 pub fn serialize(rows: &[CookieRow]) -> String {
@@ -234,6 +253,7 @@ pub async fn apply_set_cookies(path: &Path, set_cookies: &[String]) -> MhResult<
                     .clone()
                     .unwrap_or_else(|| format!(".{match_domain}"));
                 rows.push(CookieRow {
+                    http_only: false,
                     include_subdomains: domain.starts_with('.'),
                     domain,
                     path: sc.path.clone().unwrap_or_else(|| "/".to_string()),
@@ -304,6 +324,38 @@ mod tests {
         let serialized = serialize(&rows);
         std::fs::write(f.path(), &serialized).unwrap();
         assert_eq!(parse_all(f.path()).unwrap(), rows);
+    }
+
+    #[test]
+    fn http_only_lines_are_cookies_and_keep_their_marker() {
+        let txt = "# Netscape HTTP Cookie File\n\
+                   #HttpOnly_.spotify.com\tTRUE\t/\tTRUE\t1819709142\tsp_dc\tsecret\n\
+                   .spotify.com\tTRUE\t/\tTRUE\t1819709142\tsp_t\tabc\n";
+        let rows = parse_text(txt);
+        assert_eq!(rows.len(), 2);
+        let sp_dc = find(&rows, "sp_dc", Some("spotify.com")).unwrap();
+        assert!(sp_dc.http_only);
+        assert_eq!(sp_dc.domain, ".spotify.com");
+        assert_eq!(sp_dc.value, "secret");
+        assert_eq!(parse_text(&serialize(&rows)), rows);
+    }
+
+    #[test]
+    fn crlf_and_a_bom_do_not_hide_the_first_cookie() {
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        f.write_all(b"\xEF\xBB\xBF.spotify.com\tTRUE\t/\tTRUE\t0\tsp_dc\tv\r\n")
+            .unwrap();
+        let rows = parse_all(f.path()).unwrap();
+        assert_eq!(rows[0].domain, ".spotify.com");
+        assert_eq!(rows[0].value, "v");
+    }
+
+    #[test]
+    fn a_utf16_file_says_how_to_fix_it() {
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        f.write_all(&[0xFF, 0xFE, b'#', 0]).unwrap();
+        let err = parse_all(f.path()).unwrap_err().to_string();
+        assert!(err.contains("UTF-8"), "{err}");
     }
 
     #[test]

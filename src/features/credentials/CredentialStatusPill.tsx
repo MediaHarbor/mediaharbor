@@ -65,7 +65,12 @@ export function CredentialStatusPill({ platform, className }: Props) {
 
   return (
     <span className={cn('inline-flex items-center gap-2', className)}>
-      <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', tone)}>{label}</span>
+      <span
+        className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', tone)}
+        title={status.kind === 'unknown' ? status.error : undefined}
+      >
+        {label}
+      </span>
       <button
         type="button"
         onClick={onRecheck}

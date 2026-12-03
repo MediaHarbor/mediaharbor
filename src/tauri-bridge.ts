@@ -1262,6 +1262,12 @@ export const tauriAPI = {
       return r.profile;
     },
     logout: () => invoke('spotify_oauth_logout'),
+    inspectCookies: async (path: string) => {
+      const r = await invoke<{ problem: string | null }>('inspect_spotify_cookies', {
+        req: { path },
+      });
+      return r.problem;
+    },
     getStatus: async () => {
       const r = await invoke<{ logged_in: boolean; profile: SpotifyProfile | null }>(
         'spotify_oauth_status'

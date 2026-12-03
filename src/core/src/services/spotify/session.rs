@@ -157,6 +157,22 @@ pub(crate) fn pick_cover_url_sized(group: &Value, preference: &str) -> Option<St
         .or_else(|| images.first().and_then(cover_url_from_image_value))
 }
 
+pub fn missing_sp_dc_message(rows: &[crate::auth::netscape::CookieRow]) -> String {
+    let spotify_rows = rows
+        .iter()
+        .filter(|r| r.domain.trim_start_matches('.').ends_with("spotify.com"))
+        .count();
+    if spotify_rows == 0 {
+        "The cookies file has no spotify.com cookies. Log in at open.spotify.com in your \
+         browser, then export the cookies from that tab."
+            .into()
+    } else {
+        "The cookies file has no sp_dc cookie, which usually means it was exported while \
+         logged out. Log in at open.spotify.com, then export the cookies again."
+            .into()
+    }
+}
+
 pub(crate) fn original_size_cover_url(url: &str) -> Option<String> {
     let id = url.strip_prefix("https://i.scdn.co/image/")?;
     if id.len() != 40 || !id.starts_with("ab67616d") {
@@ -595,12 +611,11 @@ impl LibrespotService {
             )));
         }
 
-        let content = tokio::fs::read_to_string(cookies_path).await?;
-        let sp_dc = Self::_extract_sp_dc(&content).ok_or_else(|| {
-            MhError::Auth(
-                "sp_dc cookie not found in cookies file. Make sure you exported cookies from open.spotify.com".into(),
-            )
-        })?;
+        let rows = crate::auth::netscape::parse_all(cookies_path)?;
+        let sp_dc = crate::auth::netscape::find(&rows, "sp_dc", Some("spotify.com"))
+            .map(|r| r.value.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| MhError::Auth(missing_sp_dc_message(&rows)))?;
 
         self.sp_dc = Some(sp_dc);
         self._init_totp().await?;
@@ -834,20 +849,6 @@ impl LibrespotService {
             return Err(MhError::Auth("Spotify account not connected".into()));
         }
         self._stream_media(episode_id, "episode", None, None).await
-    }
-
-    fn _extract_sp_dc(content: &str) -> Option<String> {
-        for line in content.lines() {
-            let trimmed = line.trim();
-            if trimmed.starts_with('#') || trimmed.is_empty() {
-                continue;
-            }
-            let parts: Vec<&str> = trimmed.split('\t').collect();
-            if parts.len() >= 7 && parts[5] == "sp_dc" {
-                return Some(parts[6].trim().to_string());
-            }
-        }
-        None
     }
 
     async fn _init_totp(&mut self) -> MhResult<()> {
