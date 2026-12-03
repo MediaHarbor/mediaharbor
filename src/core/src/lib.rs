@@ -2638,6 +2638,13 @@ impl BackendState {
                         make_progress(50, &format!("Installing {}...", dep.label));
                         let mut c = tokio::process::Command::new(venv_manager::get_venv_python());
                         c.args(["-m", "pip", "install", "--upgrade"]);
+                        if dep.status_key == "ytdlp" {
+                            if self.settings.read().await.ytdlp_channel == "nightly" {
+                                c.arg("--pre");
+                            } else if force {
+                                c.arg("--force-reinstall");
+                            }
+                        }
                         c.args(dep.packages);
                         c.envs(venv_manager::python_env());
                         subprocess::apply_no_window(&mut c);

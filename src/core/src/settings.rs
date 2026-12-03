@@ -75,6 +75,7 @@ pub fn settings_grouping_table() -> &'static [(&'static str, &'static str)] {
     ("cookies",                             "general.cookies"),
     ("cookies_from_browser",                "general.cookiesFromBrowser"),
     ("use_aria2",                           "tools.ytdlp.useAria2"),
+    ("ytdlp_channel",                       "tools.ytdlp.channel"),
     ("max_downloads",                       "tools.ytdlp.maxDownloads"),
     ("download_speed_limit",                "tools.ytdlp.downloadSpeedLimit"),
     ("speed_limit_type",                    "tools.ytdlp.speedLimitType"),

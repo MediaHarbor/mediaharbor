@@ -68,6 +68,7 @@ import {
   CONVERSION_CODEC_OPTS,
   SPOTIFY_AUDIO_DOWNLOAD_MODE_OPTS,
   SPOTIFY_COVER_SIZE_OPTS,
+  YTDLP_CHANNEL_OPTS,
   THEME_OPTS,
   TIDAL_DEVICE_TYPE_OPTS,
   TIDAL_VIDEO_QUALITY_OPTS,
@@ -1393,6 +1394,60 @@ function ResetSettingsButton({ onReset }: { onReset: () => Promise<void> }) {
   );
 }
 
+function YtDlpChannelRow() {
+  const { s, set } = useContext(FieldCtx);
+  const channel = s.ytdlp_channel || 'stable';
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const install = async () => {
+    setState('busy');
+    try {
+      const saved = await tauriAPI.settings.get();
+      if (saved && saved.ytdlp_channel !== channel) {
+        await tauriAPI.settings.set({ ...saved, ytdlp_channel: channel });
+      }
+      await tauriAPI.updates.installDep('ytdlp', true);
+      setState('done');
+    } catch (err) {
+      logError('settings', 'Failed to install yt-dlp', errorDetail(err));
+      setState('idle');
+    }
+  };
+  return (
+    <ActionRow
+      label="Release channel"
+      help="Nightly gets fixes for YouTube changes before they reach a stable release."
+    >
+      {state === 'done' && (
+        <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+          <Check className="h-3.5 w-3.5" /> Installed
+        </span>
+      )}
+      <Select
+        value={channel}
+        onValueChange={(v) => {
+          set('ytdlp_channel', v);
+          setState('idle');
+        }}
+      >
+        <SelectTrigger className="w-36">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {YTDLP_CHANNEL_OPTS.map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button variant="outline" size="sm" onClick={install} disabled={state === 'busy'}>
+        {state === 'busy' && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+        {state === 'busy' ? 'Installing…' : 'Install'}
+      </Button>
+    </ActionRow>
+  );
+}
+
 const SPONSORBLOCK_CATEGORIES = [
   'all',
   'default',
@@ -1539,6 +1594,10 @@ function YtDlpTab({
 }) {
   return (
     <>
+      <Section title="Version">
+        <YtDlpChannelRow />
+      </Section>
+
       <Section title="Output">
         <Txt
           k="download_output_template"

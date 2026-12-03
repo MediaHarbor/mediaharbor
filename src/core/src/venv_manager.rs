@@ -862,14 +862,21 @@ async fn snapshot_installed_tools() -> Vec<String> {
         return Vec::new();
     };
     let low = stdout.to_lowercase();
-    MANAGED_TOOLS
+    let mut specs: Vec<String> = MANAGED_TOOLS
         .iter()
         .filter(|(dist, _)| {
             let needle = format!("{}==", dist.to_lowercase());
             low.lines().any(|l| l.trim().starts_with(&needle))
         })
         .map(|(_, spec)| (*spec).to_string())
-        .collect()
+        .collect();
+    if low
+        .lines()
+        .any(|l| l.trim().starts_with("yt-dlp==") && l.contains(".dev"))
+    {
+        specs.push("--pre".to_string());
+    }
+    specs
 }
 
 async fn reinstall_tools<F: Fn(u8, &str)>(specs: &[String], on_progress: &F) -> MhResult<()> {

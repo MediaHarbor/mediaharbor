@@ -54,6 +54,7 @@ pub struct Settings {
     #[serde(rename = "youtubeAudioExtensions")]
     pub youtube_audio_extensions: String,
     pub use_aria2: bool,
+    pub ytdlp_channel: String,
     pub max_downloads: u32,
     pub download_speed_limit: bool,
     pub speed_limit_type: String,
@@ -298,6 +299,7 @@ impl Default for Settings {
             youtube_video_extensions: "mp4".into(),
             youtube_audio_extensions: "mp3".into(),
             use_aria2: true,
+            ytdlp_channel: "stable".into(),
             max_downloads: 0,
             download_speed_limit: false,
             speed_limit_type: "M".into(),

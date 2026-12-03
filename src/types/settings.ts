@@ -22,6 +22,7 @@ export interface Settings {
   youtubeVideoExtensions: string;
   youtubeAudioExtensions: string;
   use_aria2: boolean;
+  ytdlp_channel: string;
   max_downloads: number;
   download_speed_limit: boolean;
   speed_limit_type: string;

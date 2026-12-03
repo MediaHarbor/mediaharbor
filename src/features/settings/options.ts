@@ -28,6 +28,11 @@ export const TIDAL_DEVICE_TYPE_OPTS = [
   ['tablet', 'tablet'],
 ] as const;
 
+export const YTDLP_CHANNEL_OPTS = [
+  ['stable', 'Stable'],
+  ['nightly', 'Nightly'],
+] as const;
+
 export const SPOTIFY_AUDIO_DOWNLOAD_MODE_OPTS = [
   ['ytdlp', 'Buffered'],
   ['ffmpeg', 'Stream'],
