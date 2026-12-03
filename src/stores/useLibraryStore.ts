@@ -29,6 +29,8 @@ export const SERVICE_LIBRARY_TABS: LibraryTab[] = [
 
 export type TabSortKey = string;
 
+export type LibraryViewMode = 'grid' | 'list';
+
 export type LibraryView =
   | { kind: 'album'; albumKey: string }
   | { kind: 'artist'; artistKey: string }
@@ -67,6 +69,9 @@ interface LibraryState {
   tab: LibraryTab;
   perTabSort: Record<LibraryTab, TabSortKey>;
   activeSource: ServicePlatform;
+  pickedSource: ServicePlatform;
+  tabBySource: Partial<Record<ServicePlatform, LibraryTab>>;
+  viewMode: LibraryViewMode;
   viewStack: LibraryView[];
   returnPath: string | null;
 
@@ -80,6 +85,8 @@ interface LibraryState {
   setTab: (t: LibraryTab) => void;
   setSort: (tab: LibraryTab, sort: TabSortKey) => void;
   setActiveSource: (source: ServicePlatform) => void;
+  pickSource: (source: ServicePlatform) => void;
+  setViewMode: (mode: LibraryViewMode) => void;
   pushView: (view: LibraryView) => void;
   popView: () => void;
   clearViews: () => void;
@@ -99,6 +106,9 @@ export const useLibraryStore = create<LibraryState>()(
       tab: 'albums' as LibraryTab,
       perTabSort: { ...DEFAULT_SORT },
       activeSource: 'local' as ServicePlatform,
+      pickedSource: 'local' as ServicePlatform,
+      tabBySource: {},
+      viewMode: 'grid' as LibraryViewMode,
       viewStack: [],
       returnPath: null,
 
@@ -109,9 +119,18 @@ export const useLibraryStore = create<LibraryState>()(
       setLastScanned: (v) => set({ lastScanned: v }),
       setDownloadDir: (v) => set({ downloadDir: v }),
 
-      setTab: (t) => set({ tab: t }),
+      setTab: (t) =>
+        set((s) => ({ tab: t, tabBySource: { ...s.tabBySource, [s.activeSource]: t } })),
       setSort: (tab, sort) => set((s) => ({ perTabSort: { ...s.perTabSort, [tab]: sort } })),
       setActiveSource: (source) => set({ activeSource: source }),
+      pickSource: (source) =>
+        set((s) => {
+          const saved = s.tabBySource[source];
+          const fits = saved && (source === 'local' ? LIBRARY_TABS.includes(saved) : true);
+          const tab = fits ? saved : source === 'local' ? 'albums' : 'home';
+          return { activeSource: source, pickedSource: source, tab };
+        }),
+      setViewMode: (mode) => set({ viewMode: mode }),
       pushView: (view) =>
         set((s) => {
           const top = s.viewStack[s.viewStack.length - 1];
@@ -124,7 +143,21 @@ export const useLibraryStore = create<LibraryState>()(
     }),
     {
       name: 'mh-library',
-      partialize: (s) => ({ tab: s.tab, perTabSort: s.perTabSort }),
+      partialize: (s) => ({
+        tab: s.tab,
+        perTabSort: s.perTabSort,
+        pickedSource: s.pickedSource,
+        tabBySource: s.tabBySource,
+        viewMode: s.viewMode,
+      }),
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<LibraryState> | undefined;
+        return {
+          ...current,
+          ...saved,
+          activeSource: saved?.pickedSource ?? current.activeSource,
+        };
+      },
     }
   )
 );

@@ -26,7 +26,6 @@ import {
   ActivityFeedView,
   EpisodeBookmarksView,
   type SortType,
-  type ViewType,
 } from '@/features/library/components';
 import {
   libraryKeys,
@@ -100,7 +99,9 @@ export default function LibraryPage() {
   const setDownloadDir = useLibraryStore((s) => s.setDownloadDir);
   const setTab = useLibraryStore((s) => s.setTab);
   const setSort = useLibraryStore((s) => s.setSort);
-  const setActiveSource = useLibraryStore((s) => s.setActiveSource);
+  const pickSource = useLibraryStore((s) => s.pickSource);
+  const view = useLibraryStore((s) => s.viewMode);
+  const setView = useLibraryStore((s) => s.setViewMode);
   const pushView = useLibraryStore((s) => s.pushView);
   const clearViews = useLibraryStore((s) => s.clearViews);
 
@@ -130,7 +131,6 @@ export default function LibraryPage() {
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [view, setView] = useState<ViewType>('grid');
   const isLocal = activeSource === 'local';
   const capabilities = useServiceCapabilities(isLocal ? null : activeSource);
   const serviceTabs = useMemo(
@@ -208,10 +208,9 @@ export default function LibraryPage() {
     const src = useLibraryStore.getState().activeSource;
     if (isGatedService(src) && !enabled.includes(normalizePlatform(src))) {
       clearViews();
-      setActiveSource('local');
-      if (useLibraryStore.getState().tab === 'home') setTab('albums');
+      pickSource('local');
     }
-  }, [settings, setDownloadDir, setActiveSource, clearViews, setTab]);
+  }, [settings, setDownloadDir, pickSource, clearViews]);
 
   useEffect(() => {
     if (isLocal && !LIBRARY_TABS.includes(tab)) setTab('albums');
@@ -381,11 +380,8 @@ export default function LibraryPage() {
           onRescan={() => runScan(false)}
           activeSource={activeSource}
           onSourceChange={(v) => {
-            const next = v as ServicePlatform;
             clearViews();
-            setActiveSource(next);
-            if (next === 'local' && tab === 'home') setTab('albums');
-            else if (next !== 'local' && tab !== 'home') setTab('home');
+            pickSource(v as ServicePlatform);
           }}
           tab={tab}
           serviceMode={!isLocal}
