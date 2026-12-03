@@ -817,6 +817,10 @@ export const tauriAPI = {
       const r = await invoke<{ settings: Settings }>('get_settings');
       return r.settings;
     },
+    reset: async () => {
+      const r = await invoke<{ settings: Settings }>('reset_settings');
+      return r.settings;
+    },
     set: async (settings: Settings) => {
       const r = await invoke<{ success: boolean; error: string | null }>('set_settings', {
         req: { settings },

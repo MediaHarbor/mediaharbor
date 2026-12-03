@@ -22,6 +22,14 @@ import {
 } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   resolveThemePreference,
   useThemeStore,
   type ThemePreference,
@@ -113,6 +121,25 @@ function Row({
         {help && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{help}</p>}
       </div>
       <div>{children}</div>
+    </div>
+  );
+}
+function ActionRow({
+  label,
+  help,
+  children,
+}: {
+  label: string;
+  help?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-0.5">
+      <div className="min-w-0">
+        <Label className="text-sm font-medium text-foreground/90 leading-none">{label}</Label>
+        {help && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{help}</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
   );
 }
@@ -447,6 +474,7 @@ type TabContext = {
   set: SettingsSetter;
   browse: (key: keyof Settings) => void;
   browseFile: (key: keyof Settings) => void;
+  onReset: () => Promise<void>;
 };
 
 /// A tab, including how to render it.
@@ -616,6 +644,19 @@ export default function SettingsPage() {
     if (file) set(key, file);
   };
 
+  const resetSettings = async () => {
+    clearTimeout(saveTimer.current);
+    const fresh = await tauriAPI.settings.reset();
+    isFirstLoad.current = true;
+    setSettings(fresh);
+    setTimeout(() => {
+      isFirstLoad.current = false;
+    }, 50);
+    invalidateSettingsDerived();
+    setTheme(resolveThemePreference((fresh.theme || 'auto') as ThemePreference));
+    setSaveState('idle');
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -775,7 +816,13 @@ export default function SettingsPage() {
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           <FieldCtx.Provider value={fieldCtx}>
-            <currentTab.Body s={settings} set={set} browse={browseFolder} browseFile={browseFile} />
+            <currentTab.Body
+              s={settings}
+              set={set}
+              browse={browseFolder}
+              browseFile={browseFile}
+              onReset={resetSettings}
+            />
           </FieldCtx.Provider>
         </div>
       </div>
@@ -991,10 +1038,12 @@ function GeneralTab({
   s,
   set,
   browse,
+  onReset,
 }: {
   s: Partial<Settings>;
   set: SettingsSetter;
   browse: (key: keyof Settings) => void;
+  onReset: () => Promise<void>;
 }) {
   return (
     <>
@@ -1289,6 +1338,57 @@ function GeneralTab({
           </>
         )}
       </Section>
+
+      <Section title="Advanced">
+        <ActionRow
+          label="Reset settings to default"
+          help="Sign-ins, the download folder and enabled services are kept."
+        >
+          <ResetSettingsButton onReset={onReset} />
+        </ActionRow>
+      </Section>
+    </>
+  );
+}
+
+function ResetSettingsButton({ onReset }: { onReset: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await onReset();
+      setOpen(false);
+    } catch (err) {
+      logError('settings', 'Failed to reset settings', errorDetail(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Reset
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset settings to default?</DialogTitle>
+            <DialogDescription>
+              Every setting goes back to its default. Sign-ins, the download folder and enabled
+              services are kept, and a backup of your current settings is saved.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirm} disabled={busy}>
+              {busy ? 'Resetting…' : 'Reset'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

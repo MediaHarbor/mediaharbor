@@ -1437,6 +1437,21 @@ impl BackendState {
         }
     }
 
+    pub async fn reset_settings(&self) -> MhResult<ipc_contract::GetSettingsResponse> {
+        let path = settings::settings_file_path(&self.user_data);
+        tokio::fs::copy(&path, path.with_extension("before-reset.json")).await?;
+        let fresh = self.settings.read().await.reset_keeping_sign_ins();
+        let resp = self
+            .set_settings(ipc_contract::SetSettingsRequest {
+                settings: fresh.clone(),
+            })
+            .await;
+        if !resp.success {
+            return Err(MhError::Other(resp.error.unwrap_or_default()));
+        }
+        Ok(ipc_contract::GetSettingsResponse { settings: fresh })
+    }
+
     pub async fn set_settings(
         &self,
         req: ipc_contract::SetSettingsRequest,

@@ -523,11 +523,101 @@ impl Settings {
             }
         }
     }
+
+    pub fn reset_keeping_sign_ins(&self) -> Settings {
+        let o = self.clone();
+        Settings {
+            download_location: o.download_location,
+            enabled_services: o.enabled_services,
+            onboarding_completed: o.onboarding_completed,
+            orpheus_custom_modules: o.orpheus_custom_modules,
+
+            use_cookies: o.use_cookies,
+            cookies: o.cookies,
+            cookies_from_browser: o.cookies_from_browser,
+            ytdlp_cookies_path: o.ytdlp_cookies_path,
+            youtube_cookies_path: o.youtube_cookies_path,
+            ytmusic_cookies_path: o.ytmusic_cookies_path,
+            use_authentication: o.use_authentication,
+            username: o.username,
+            password: o.password,
+            po_token: o.po_token,
+            youtube_api_key: o.youtube_api_key,
+
+            spotify_client_id: o.spotify_client_id,
+            spotify_client_secret: o.spotify_client_secret,
+            spotify_cookies_path: o.spotify_cookies_path,
+            spotify_wvd_path: o.spotify_wvd_path,
+
+            qobuz_email_or_userid: o.qobuz_email_or_userid,
+            qobuz_password_or_token: o.qobuz_password_or_token,
+            qobuz_app_id: o.qobuz_app_id,
+            qobuz_app_secret: o.qobuz_app_secret,
+            qobuz_secrets: o.qobuz_secrets,
+
+            tidal_client_id: o.tidal_client_id,
+            tidal_client_secret: o.tidal_client_secret,
+            tidal_user_id: o.tidal_user_id,
+            tidal_country_code: o.tidal_country_code,
+            tidal_access_token: o.tidal_access_token,
+            tidal_refresh_token: o.tidal_refresh_token,
+            tidal_token_expiry: o.tidal_token_expiry,
+            tidal_device_model: o.tidal_device_model,
+            tidal_device_vendor: o.tidal_device_vendor,
+            tidal_device_type: o.tidal_device_type,
+            tidal_os_version: o.tidal_os_version,
+            tidal_screen_width: o.tidal_screen_width,
+            tidal_screen_height: o.tidal_screen_height,
+
+            deezer_arl: o.deezer_arl,
+
+            apple_cookies_path: o.apple_cookies_path,
+            apple_wvd_path: o.apple_wvd_path,
+            apple_wrapper_url: o.apple_wrapper_url,
+            apple_wrapper_decrypt_host: o.apple_wrapper_decrypt_host,
+            apple_wrapper_decrypt_port: o.apple_wrapper_decrypt_port,
+            apple_wrapper_email: o.apple_wrapper_email,
+            apple_wrapper_password: o.apple_wrapper_password,
+
+            ..Settings::default()
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reset_keeps_sign_ins_and_restores_the_rest() {
+        let custom = Settings {
+            theme: "light".into(),
+            max_retries: 42,
+            qobuz_quality: 5,
+            download_location: "/music".into(),
+            enabled_services: vec!["qobuz".into()],
+            onboarding_completed: true,
+            qobuz_password_or_token: "token".into(),
+            spotify_cookies_path: "/c/spotify.txt".into(),
+            tidal_refresh_token: "refresh".into(),
+            deezer_arl: "arl".into(),
+            ..Settings::default()
+        };
+        let reset = custom.reset_keeping_sign_ins();
+        let defaults = Settings::default();
+
+        assert_eq!(reset.theme, defaults.theme);
+        assert_eq!(reset.max_retries, defaults.max_retries);
+        assert_eq!(reset.qobuz_quality, defaults.qobuz_quality);
+
+        assert_eq!(reset.download_location, "/music");
+        assert_eq!(reset.enabled_services, vec!["qobuz".to_string()]);
+        assert!(reset.onboarding_completed);
+        assert_eq!(reset.qobuz_password_or_token, "token");
+        assert_eq!(reset.spotify_cookies_path, "/c/spotify.txt");
+        assert_eq!(reset.tidal_refresh_token, "refresh");
+        assert_eq!(reset.deezer_arl, "arl");
+    }
 
     #[test]
     fn default_values_match_js() {

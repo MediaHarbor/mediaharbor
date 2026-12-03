@@ -132,6 +132,7 @@ macro_rules! tauri_delegates {
 
 tauri_delegates! {
     infallible get_settings -> ipc_contract::GetSettingsResponse;
+    reset_settings -> ipc_contract::GetSettingsResponse;
     infallible set_settings(ipc_contract::SetSettingsRequest) -> ipc_contract::SetSettingsResponse;
     play_media(ipc_contract::PlayMediaRequest) -> ipc_contract::PlayMediaResponse;
     infallible pause_media -> ipc_contract::PauseMediaResponse;
@@ -893,6 +894,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            reset_settings,
             set_settings,
             dialog_open_folder,
             dialog_open_file,
