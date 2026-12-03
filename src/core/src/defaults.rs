@@ -297,7 +297,7 @@ impl Default for Settings {
             ytm_override_download_extension: false,
             youtube_video_extensions: "mp4".into(),
             youtube_audio_extensions: "mp3".into(),
-            use_aria2: false,
+            use_aria2: true,
             max_downloads: 0,
             download_speed_limit: false,
             speed_limit_type: "M".into(),

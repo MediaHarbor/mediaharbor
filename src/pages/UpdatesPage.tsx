@@ -284,6 +284,7 @@ const OPTIONAL_DEPS = [
     pipName: null,
     parent: null,
     installable: true,
+    selfInstall: 'brew install aria2',
   },
   {
     id: 'nm3u8dlre',
@@ -405,9 +406,12 @@ function SystemDepsSection() {
     const progress = installProgress[dep.id] ?? 0;
     const statusTxt = installStatusText[dep.id] ?? '';
     const ver = versions[dep.id];
+    const noBuild = !installed && depStatus[`${dep.id}_has_build`] === false;
+    const selfInstall = (dep as { selfInstall?: string }).selfInstall;
 
     let btnLabel: React.ReactNode;
     if (!dep.installable) btnLabel = 'Built-in';
+    else if (noBuild) btnLabel = 'Install';
     else if (installing === dep.id)
       btnLabel = (
         <>
@@ -439,14 +443,27 @@ function SystemDepsSection() {
             <p className="text-sm font-medium">{dep.label}</p>
             {ver && <span className="text-[11px] font-mono text-muted-foreground">{ver}</span>}
           </div>
-          <p className="text-xs text-muted-foreground">{dep.desc}</p>
+          <p className="text-xs text-muted-foreground">
+            {noBuild ? (
+              <>
+                Not available for this system — install it yourself
+                {selfInstall && (
+                  <>
+                    : <code className="font-mono text-[11px]">{selfInstall}</code>
+                  </>
+                )}
+              </>
+            ) : (
+              dep.desc
+            )}
+          </p>
           {inst === 'installing' && <InstallProgress percent={progress} text={statusTxt} />}
         </div>
         <Button
           size="sm"
-          variant={installed && inst !== 'error' ? 'outline' : 'default'}
+          variant={(installed && inst !== 'error') || noBuild ? 'outline' : 'default'}
           onClick={() => handleInstall(dep.id, !!installed)}
-          disabled={!!installing || !dep.installable}
+          disabled={!!installing || !dep.installable || noBuild}
           className="shrink-0"
         >
           {btnLabel}

@@ -2493,6 +2493,7 @@ impl BackendState {
         }
         for spec in installers::MANAGED_BINARIES {
             deps.insert(spec.id.to_string(), (spec.detect)().is_some());
+            deps.insert(format!("{}_has_build", spec.id), spec.has_build());
         }
         deps.insert("is_sandboxed".to_string(), crate::sandbox::is_sandboxed());
         deps

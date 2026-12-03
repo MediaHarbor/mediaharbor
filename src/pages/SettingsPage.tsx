@@ -1555,7 +1555,11 @@ function YtDlpTab({
           help="Passes --no-overwrites; complements the dedup ledger."
           dflt
         />
-        <Chk k="use_aria2" label="Use aria2c for downloading" />
+        <Chk
+          k="use_aria2"
+          label="Use aria2c for downloading"
+          help="Falls back to yt-dlp's own downloader when aria2c isn't installed"
+        />
         {s.use_aria2 && (
           <Txt
             k="aria2c_args"

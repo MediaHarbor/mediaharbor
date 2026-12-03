@@ -933,7 +933,8 @@ fn stall_ceiling(base: Duration, aria2c_active: bool, postprocessing: bool) -> D
 /// Warn once via `on_log` when the user requested aria2c but no binary is available
 /// (yt-dlp falls back to its built-in downloader).
 fn warn_aria2c_fallback(use_aria2: bool, active: bool, on_log: &impl Fn(String)) {
-    if use_aria2 && !active {
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if use_aria2 && !active && !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         on_log("aria2c is not installed; falling back to the built-in downloader.".to_string());
     }
 }

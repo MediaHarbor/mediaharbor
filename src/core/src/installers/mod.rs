@@ -246,6 +246,10 @@ impl BinarySpec {
             .iter()
             .find(|t| t.os == std::env::consts::OS && t.arch == std::env::consts::ARCH)
     }
+
+    pub(crate) fn has_build(&self) -> bool {
+        self.target().is_some()
+    }
 }
 
 /// Download → validate → extract → verify a single managed binary described by `spec`.
