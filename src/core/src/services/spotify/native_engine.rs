@@ -265,6 +265,31 @@ async fn resolve_track_ids_for_url(
     }
 }
 
+async fn prefer_original_cover(
+    http: &reqwest::Client,
+    checked: &mut std::collections::HashMap<String, String>,
+    url: Option<String>,
+) -> Option<String> {
+    let url = url?;
+    if let Some(hit) = checked.get(&url) {
+        return Some(hit.clone());
+    }
+    let chosen = match crate::services::spotify::session::original_size_cover_url(&url) {
+        Some(original)
+            if http
+                .head(&original)
+                .send()
+                .await
+                .is_ok_and(|r| r.status().is_success()) =>
+        {
+            original
+        }
+        _ => url.clone(),
+    };
+    checked.insert(url, chosen.clone());
+    Some(chosen)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn download_with_native_spotify(
     settings: &Settings,
@@ -353,6 +378,8 @@ pub async fn download_with_native_spotify(
     let http = crate::http_client::build_ua_client("MediaHarbor/native-spotify")?;
 
     let mut cover_cache: std::collections::HashMap<String, Option<Bytes>> =
+        std::collections::HashMap::new();
+    let mut original_covers: std::collections::HashMap<String, String> =
         std::collections::HashMap::new();
     let mut shared_cover_path: Option<PathBuf> = None;
     let exclude_tags = excluded_tags(settings);
@@ -629,6 +656,14 @@ pub async fn download_with_native_spotify(
                 )
             })
             .or_else(|| track_meta.cover_url.clone());
+        let cover_url = if settings
+            .spotify_cover_size
+            .eq_ignore_ascii_case("extra-large")
+        {
+            prefer_original_cover(&http, &mut original_covers, cover_url).await
+        } else {
+            cover_url
+        };
         let muxer = ffmpeg_muxer_for_ext(ext);
         remux_or_keep(&raw_path, &final_path, muxer, ext == "mp3", &on_log).await;
 

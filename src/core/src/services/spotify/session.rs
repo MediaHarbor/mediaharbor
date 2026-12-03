@@ -157,6 +157,17 @@ pub(crate) fn pick_cover_url_sized(group: &Value, preference: &str) -> Option<St
         .or_else(|| images.first().and_then(cover_url_from_image_value))
 }
 
+pub(crate) fn original_size_cover_url(url: &str) -> Option<String> {
+    let id = url.strip_prefix("https://i.scdn.co/image/")?;
+    if id.len() != 40 || !id.starts_with("ab67616d") {
+        return None;
+    }
+    Some(format!(
+        "https://i.scdn.co/image/ab67616d000082c1{}",
+        &id[16..]
+    ))
+}
+
 /// Spotify's `Date` carries year, month and day separately; taking only the year
 /// meant a track could never be tagged with a full release date.
 fn album_release_date(album: &Value) -> Option<String> {
@@ -3069,6 +3080,31 @@ mod metadata_tests {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_album_cover_maps_to_its_original_size() {
+        assert_eq!(
+            original_size_cover_url(
+                "https://i.scdn.co/image/ab67616d0000b2739b9b36b0e22870b9f542d937"
+            )
+            .as_deref(),
+            Some("https://i.scdn.co/image/ab67616d000082c19b9b36b0e22870b9f542d937")
+        );
+    }
+
+    #[test]
+    fn only_album_covers_have_an_original_size() {
+        assert_eq!(
+            original_size_cover_url(
+                "https://i.scdn.co/image/ab67706c0000da84a1b2c3d4e5f6a7b8c9d0e1f2"
+            ),
+            None
+        );
+        assert_eq!(
+            original_size_cover_url("https://i.scdn.co/image/ab67616d"),
+            None
+        );
+    }
 
     const WANT: &str = "spotify:track:2yLllJi0bcfeX1EHpkmEUQ";
     const RELINK: &str = "spotify:track:1gYxCk85V8XUhnOOvmTwLm";

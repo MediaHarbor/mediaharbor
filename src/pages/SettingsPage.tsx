@@ -2247,7 +2247,7 @@ function SpotifyTab({
           label="Cover size"
           options={SPOTIFY_COVER_SIZE_OPTS}
           fallback="large"
-          w="w-32"
+          w="w-48"
         />
       </Section>
 

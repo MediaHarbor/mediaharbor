@@ -34,10 +34,10 @@ export const SPOTIFY_AUDIO_DOWNLOAD_MODE_OPTS = [
 ] as const;
 
 export const SPOTIFY_COVER_SIZE_OPTS = [
-  ['large', 'Large'],
-  ['extra-large', 'Extra Large'],
-  ['medium', 'Medium'],
-  ['small', 'Small'],
+  ['small', 'Small (64 px)'],
+  ['medium', 'Medium (300 px)'],
+  ['large', 'Large (640 px)'],
+  ['extra-large', 'Extra large (original)'],
 ] as const;
 
 export const APPLE_DOWNLOAD_MODE_OPTS = [
