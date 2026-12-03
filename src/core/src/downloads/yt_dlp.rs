@@ -404,6 +404,9 @@ pub fn build_video_args(args: &YtDlpVideoArgs) -> Vec<String> {
     if !args.is_generic && s.youtube_quality > 0 {
         v.push("-S".to_string());
         v.push(format!("res:{},vcodec:h264,acodec:aac", s.youtube_quality));
+    } else if !args.is_generic && cfg!(target_os = "macos") {
+        v.push("-S".to_string());
+        v.push("vcodec:h264,acodec:aac".to_string());
     }
 
     v.push("-P".to_string());
@@ -1423,6 +1426,15 @@ mod tests {
         let cli = build_video_args(&args);
         let sort = pair(&cli, "-S").unwrap();
         assert!(sort.contains("res:1080"));
+    }
+
+    #[test]
+    fn best_youtube_video_is_h264_on_macos_only() {
+        let cli = build_video_args(&video_fixture());
+        assert_eq!(
+            pair(&cli, "-S").as_deref() == Some("vcodec:h264,acodec:aac"),
+            cfg!(target_os = "macos")
+        );
     }
 
     #[test]

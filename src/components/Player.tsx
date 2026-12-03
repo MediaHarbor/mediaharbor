@@ -210,6 +210,7 @@ export function Player() {
     if (cached) {
       usePlayerStore.setState({
         streamUrl: cached.streamUrl,
+        audioStreamUrl: cached.audioStreamUrl ?? null,
         isPlaying: true,
         ...(cached.mediaType ? { mediaType: cached.mediaType as 'audio' | 'video' } : {}),
         isLive: cached.isLive ?? false,
@@ -534,18 +535,17 @@ export function Player() {
           setPlaying(false);
           break;
         case 'set_position': {
-          const el = mediaRef.current;
-          if (el && typeof payload.seconds === 'number') el.currentTime = payload.seconds;
+          if (typeof payload.seconds === 'number') {
+            usePlayerStore.getState().seekTo(payload.seconds);
+          }
           break;
         }
         case 'seek_by':
         case 'seek_forward':
         case 'seek_backward': {
-          const el = mediaRef.current;
-          if (el) {
-            const delta = payload.action === 'seek_backward' ? -10 : (payload.seconds ?? 10);
-            el.currentTime = Math.max(0, el.currentTime + delta);
-          }
+          const st = usePlayerStore.getState();
+          const delta = payload.action === 'seek_backward' ? -10 : (payload.seconds ?? 10);
+          st.seekTo(Math.max(0, st.position + delta));
           break;
         }
       }
@@ -649,13 +649,7 @@ export function Player() {
   const handleSeek = (val: number[]) => {
     // Optimistic: the store is what the seek bar reads, so move it before the
     // native player reports back.
-    usePlayerStore.getState().setPosition(val[0]);
-    if (mediaType === 'audio') {
-      void tauriAPI.player.native.seek(val[0]).catch(() => {});
-    } else {
-      const el = mediaRef.current;
-      if (el) el.currentTime = val[0];
-    }
+    usePlayerStore.getState().seekTo(val[0]);
     scheduleIdlePrefetch();
   };
 
@@ -780,8 +774,19 @@ export function Player() {
     return () => off?.();
   }, []);
 
-  const handleFullscreen = () => {
-    mediaRef.current?.requestFullscreen?.();
+  const handleFullscreen = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const el = mediaRef.current as
+      (HTMLMediaElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (!el) return;
+    if (el.requestFullscreen) {
+      el.requestFullscreen().catch((err: unknown) => {
+        logWarning('playback', 'Fullscreen failed', errorMessage(err));
+        el.webkitEnterFullscreen?.();
+      });
+    } else {
+      el.webkitEnterFullscreen?.();
+    }
   };
 
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
@@ -802,7 +807,9 @@ export function Player() {
             style={{ width: 56, height: 56 }}
             onMouseEnter={() => setArtHovered(true)}
             onMouseLeave={() => setArtHovered(false)}
-            onClick={mediaType === 'video' && artHovered ? handleFullscreen : toggleNowPlaying}
+            onClick={(e) =>
+              mediaType === 'video' && artHovered ? handleFullscreen(e) : toggleNowPlaying()
+            }
           >
             {/* Mounted only for video. Keeping it mounted and merely hidden left
                 its AudioContext — created in `setVideoRef` — open for the whole
@@ -817,10 +824,12 @@ export function Player() {
                 ref={setVideoRef}
                 muted
                 crossOrigin="anonymous"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover [&:fullscreen]:object-contain"
                 onTimeUpdate={handleTimeUpdate}
                 onLoadedMetadata={handleTimeUpdate}
-                onEnded={handleEnded}
+                onEnded={() => {
+                  if (!audioStreamUrl) handleEnded();
+                }}
                 onError={(e) => {
                   setPlaying(false);
                   const el = e.target as HTMLVideoElement;
@@ -829,6 +838,14 @@ export function Player() {
 
                   const emit = (netDetail?: string) => {
                     const base = `MediaError ${mediaErr?.code ?? '?'}: ${mediaErr?.message || '(no message)'}`;
+                    if (!netDetail && mediaErr?.code === 4) {
+                      logError(
+                        'playback',
+                        'Unsupported video format',
+                        `This system can't play this video's format. On macOS that means MKV files, and AV1 video before the M3.\n${base}`
+                      );
+                      return;
+                    }
                     logError(
                       'playback',
                       netDetail ?? base,
@@ -837,13 +854,11 @@ export function Player() {
                   };
 
                   if (srcUrl !== '(none)') {
-                    fetch(srcUrl)
+                    fetch(srcUrl, { headers: { Range: 'bytes=0-0' } })
                       .then((res) =>
-                        res
-                          .text()
-                          .then((body) =>
-                            emit(res.ok ? undefined : `HTTP ${res.status}: ${body.trim()}`)
-                          )
+                        res.ok
+                          ? emit()
+                          : res.text().then((body) => emit(`HTTP ${res.status}: ${body.trim()}`))
                       )
                       .catch((err) => emit(`Net error: ${err.message}`));
                   } else {
@@ -868,7 +883,7 @@ export function Player() {
 
             {mediaType === 'video' && artHovered && (
               <button
-                onClick={handleFullscreen}
+                onClick={(e) => handleFullscreen(e)}
                 className="absolute inset-0 flex items-center justify-center bg-black/50 transition-opacity"
                 title="Fullscreen"
               >

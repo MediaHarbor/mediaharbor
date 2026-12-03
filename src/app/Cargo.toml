@@ -19,7 +19,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 mediaharbor-core = { path = "../core" }
 
-tauri = { version = "2", features = ["protocol-asset", "custom-protocol"] }
+tauri = { version = "2", features = ["protocol-asset", "custom-protocol", "macos-private-api"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-fs = "2"

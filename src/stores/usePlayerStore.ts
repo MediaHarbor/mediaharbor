@@ -96,6 +96,13 @@ function nextIndexState(s: {
   return { index: null, shuffleHistory };
 }
 
+export interface CachedStream {
+  streamUrl: string;
+  mediaType?: string;
+  isLive?: boolean;
+  audioStreamUrl?: string;
+}
+
 interface PlayerState {
   streamUrl: string | null;
   /** Audio served separately from the picture, for video. */
@@ -137,14 +144,9 @@ interface PlayerState {
   duration: number;
   setPosition: (position: number, duration?: number) => void;
   seekTo: (seconds: number) => void;
-  streamCache: Record<
-    string,
-    { streamUrl: string; mediaType?: string; isLive?: boolean; cachedAt: number }
-  >;
-  cacheStream: (trackUrl: string, streamUrl: string, mediaType?: string, isLive?: boolean) => void;
-  getCachedStream: (
-    trackUrl: string
-  ) => { streamUrl: string; mediaType?: string; isLive?: boolean } | null;
+  streamCache: Record<string, CachedStream & { cachedAt: number }>;
+  cacheStream: (trackUrl: string, stream: CachedStream) => void;
+  getCachedStream: (trackUrl: string) => CachedStream | null;
   setQueue: (tracks: PlayableTrack[], startIndex?: number, contextUri?: string | null) => void;
   hydrateQueue: (tracks: PlayableTrack[]) => void;
   insertNext: (track: PlayableTrack) => void;
@@ -218,11 +220,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   duration: 0,
   isLive: false,
   streamCache: {},
-  cacheStream: (trackUrl, streamUrl, mediaType, isLive) =>
+  cacheStream: (trackUrl, stream) =>
     set((state) => {
       const updated = {
         ...state.streamCache,
-        [trackUrl]: { streamUrl, mediaType, isLive, cachedAt: Date.now() },
+        [trackUrl]: { ...stream, cachedAt: Date.now() },
       };
       const keys = Object.keys(updated);
       if (keys.length > 5) delete updated[keys[0]];

@@ -803,12 +803,15 @@ impl BackendState {
                 },
                 mime_type,
             );
-            return Ok(ipc_contract::PlayMediaResponse::new(
-                stream_url,
-                "local",
-                if is_video { "video" } else { "audio" },
-                false,
-            ));
+            return Ok(if is_video {
+                ipc_contract::PlayMediaResponse::video_with_audio(
+                    stream_url.clone(),
+                    stream_url,
+                    "local",
+                )
+            } else {
+                ipc_contract::PlayMediaResponse::audio(stream_url, "local")
+            });
         }
 
         Ok(ipc_contract::PlayMediaResponse {

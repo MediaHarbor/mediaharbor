@@ -40,7 +40,12 @@ export function usePrefetchStream() {
       .then((data) => {
         if (!data?.streamUrl) return;
         if (opts.stillWanted && !opts.stillWanted()) return;
-        usePlayerStore.getState().cacheStream(url, data.streamUrl, data.mediaType, data.isLive);
+        usePlayerStore.getState().cacheStream(url, {
+          streamUrl: data.streamUrl,
+          mediaType: data.mediaType,
+          isLive: data.isLive,
+          audioStreamUrl: data.audioStreamUrl,
+        });
         opts.onCached?.();
       })
       .catch(() => opts.onError?.())
