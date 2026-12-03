@@ -128,7 +128,8 @@ impl AppleMusicApiClient {
     }
 
     pub async fn get_album_tracks(&self, album_id: &str, storefront: &str) -> MhResult<Value> {
-        let mut query: Vec<(&str, &str)> = vec![("id", album_id), ("entity", "song")];
+        let mut query: Vec<(&str, &str)> =
+            vec![("id", album_id), ("entity", "song"), ("limit", "200")];
         if !storefront.is_empty() {
             query.push(("country", storefront));
         }
