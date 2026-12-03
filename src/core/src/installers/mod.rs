@@ -1,5 +1,4 @@
 pub mod aria2c;
-pub mod bento4;
 pub mod deno;
 pub mod ffmpeg;
 pub mod nm3u8dlre;

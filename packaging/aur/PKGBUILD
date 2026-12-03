@@ -19,7 +19,7 @@ depends=(
 )
 
 optdepends=(
-  'python-pipx: install gamdl/votify (pipx install gamdl; pipx install "votify[librespot]")'
+  'python-pipx: install gamdl (pipx install gamdl)'
 )
 
 makedepends=(

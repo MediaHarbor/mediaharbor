@@ -152,7 +152,6 @@ pub fn ffmpeg_search_dirs() -> Vec<PathBuf> {
     if let Some(dir) = managed_bin_dir() {
         dirs.push(dir);
     }
-    dirs.push(crate::installers::bento4::get_bento4_bin_dir());
 
     #[cfg(target_os = "windows")]
     {
@@ -258,8 +257,8 @@ fn binary_cache() -> &'static dashmap::DashMap<String, PathBuf> {
 ///
 /// A binary that disappeared now heals itself on the next lookup, so the case
 /// that still needs this is *ordering*: a tool installed into a directory that
-/// outranks the one already cached — the venv's bin dir, the managed bin dir and
-/// Bento4's prefix all sort above `$PATH` in [`ffmpeg_search_dirs`] — would
+/// outranks the one already cached — the venv's bin dir and the managed bin dir
+/// both sort above `$PATH` in [`ffmpeg_search_dirs`] — would
 /// otherwise keep resolving to the lower-priority copy. Call it after anything
 /// that installs a managed binary.
 pub fn invalidate_binary_cache() {
@@ -542,7 +541,7 @@ pub fn python_env() -> Vec<(String, String)> {
     if let Some(bundle) = find_ca_bundle() {
         let path = bundle.to_string_lossy().into_owned();
         // The stdlib `ssl` module (and so yt-dlp) reads SSL_CERT_FILE; `requests`-based
-        // tools such as gamdl and votify read REQUESTS_CA_BUNDLE. Set both.
+        // tools such as gamdl read REQUESTS_CA_BUNDLE. Set both.
         env.push(("SSL_CERT_FILE".to_string(), path.clone()));
         env.push(("REQUESTS_CA_BUNDLE".to_string(), path));
     }
@@ -840,7 +839,6 @@ const MANAGED_TOOLS: &[(&str, &str)] = &[
     ("yt-dlp", "yt-dlp"),
     ("isodate", "isodate"),
     ("gamdl", "gamdl"),
-    ("votify", "votify[librespot]"),
 ];
 
 fn venv_lock() -> &'static tokio::sync::Mutex<()> {
@@ -901,7 +899,7 @@ async fn reinstall_tools<F: Fn(u8, &str)>(specs: &[String], on_progress: &F) -> 
 ///
 /// This is infrastructure rather than a per-service tool: the python.org build
 /// MediaHarbor installs on macOS carries no CA store of its own, so without this
-/// every HTTPS request from yt-dlp, gamdl or votify fails to verify. Best effort —
+/// every HTTPS request from yt-dlp or gamdl fails to verify. Best effort —
 /// an otherwise usable venv should not fail to build because PyPI was unreachable,
 /// and `find_ca_bundle` still falls back to the OS trust store.
 async fn install_certifi<F: Fn(u8, &str)>(on_progress: &F) {

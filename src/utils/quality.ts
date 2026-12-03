@@ -29,7 +29,8 @@ export interface QualityFilterOpts {
 const NATIVE_BACKENDS: Record<string, BackendConfig> = {
   spotify: {
     defaultKey: 'spotify_native',
-    alt: { backend: 'votify', key: 'spotify_votify' },
+    alt: { backend: '', key: 'spotify_native' },
+    extraKeys: ['spotify_votify'],
     filter: (list, opts) => (opts.spotifyFree ? list.filter((o) => o.value !== 'aac-high') : list),
     saved: (s) => s.spotify_native_quality || undefined,
   },

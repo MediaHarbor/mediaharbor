@@ -19,7 +19,7 @@ const NO_OPTIONS: QualityOption[] = [];
  * `enabled` is for the dialog, which should only probe while it is open.
  */
 export function useQualityOptions(platform: Platform | string | null, enabled = true) {
-  const { spotifyBackend, appleBackend, appleWrapper } = useQualityContext();
+  const { appleBackend, appleWrapper } = useQualityContext();
   const { data: settings } = useAppSettings();
   const [spotifyFree, setSpotifyFree] = useState(false);
 
@@ -38,8 +38,7 @@ export function useQualityOptions(platform: Platform | string | null, enabled = 
     };
   }, [enabled, platform]);
 
-  const backend =
-    platform === 'spotify' ? spotifyBackend : platform === 'applemusic' ? appleBackend : null;
+  const backend = platform === 'applemusic' ? appleBackend : null;
 
   const options = useMemo(
     () =>

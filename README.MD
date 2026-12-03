@@ -43,7 +43,7 @@ MediaHarbor is a desktop app for Windows, macOS and Linux that searches, plays a
 
 | Service | Downloads | Playback | Lyrics | Sign-in |
 |---|---|---|---|---|
-| Spotify | AAC up to 256 kbps; FLAC or Vorbis with the votify backend | ✓ | ✓ | Cookies file, then **Login with Spotify**, plus a `.wvd` file |
+| Spotify | AAC up to 256 kbps | ✓ | ✓ | Cookies file, then **Login with Spotify**, plus a `.wvd` file |
 | Apple Music | AAC, HE-AAC, Dolby Atmos; ALAC with [wrapper-v2](https://github.com/glomatico/wrapper-v2) | ✓ | ✓ | Cookies file and a `.wvd` file |
 | Tidal | FLAC up to 24-bit/192 kHz | ✓ | ✓ | In-app sign-in, or import a token |
 | Qobuz | FLAC up to 24-bit/192 kHz | ✓ | — | In-app sign-in, or user ID and auth token |
@@ -101,15 +101,13 @@ The **Dependencies** page in the sidebar installs and updates the tools MediaHar
 
 | Dependency | What it's for |
 |---|---|
-| Python 3.10+ | Required. Runs yt-dlp, votify and gamdl in MediaHarbor's own environment |
+| Python 3.10+ | Required. Runs yt-dlp and gamdl in MediaHarbor's own environment |
 | FFmpeg | Required. Converts and remuxes audio and video |
 | yt-dlp | Required. Downloads and streams YouTube, YouTube Music and other sites |
-| Spotify (votify) | Spotify downloads with the votify backend |
 | Apple Music (gamdl) | Apple Music downloads with the gamdl backend |
 | Deno | Solving YouTube's JavaScript challenges in yt-dlp |
 | aria2c | Faster, multi-connection yt-dlp downloads |
 | N_m3u8DL-RE | Faster HLS downloads for gamdl |
-| Bento4 | Only votify's `mp4decrypt` remux mode |
 | OrpheusDL and modules | An optional extra download backend |
 
 ### Accounts
@@ -236,7 +234,7 @@ cargo test --workspace
 
 ## Known limitations
 
-- The native Spotify downloader and Spotify playback are AAC only, up to 256 kbps. Use the votify backend to download FLAC or Vorbis.
+- Spotify downloads and playback are AAC only, up to 256 kbps. Spotify podcasts, episodes, audiobooks, music videos and artist links can't be downloaded yet.
 - Apple Music ALAC needs a [wrapper-v2](https://github.com/glomatico/wrapper-v2) daemon that you run yourself (Docker, Linux x86_64 or arm64).
 - WavPack (`.wv`) and Musepack SV7 files appear in the library but can't be played yet. WMA and DSD files are not indexed.
 - OrpheusDL can't be installed in the Flatpak or the Snap, because it needs git.

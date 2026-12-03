@@ -1,6 +1,6 @@
 //! Driving a spawned downloader to completion.
 //!
-//! Every downloader MediaHarbor shells out to — gamdl, votify, yt-dlp, OrpheusDL —
+//! Every downloader MediaHarbor shells out to — gamdl, yt-dlp, OrpheusDL —
 //! is watched the same way: poll its output, decide what each line means, notice when
 //! it has gone quiet, and turn its exit code into a result. Only the *deciding* differs
 //! per tool, so that is the half a [`ProcessDriver`] supplies and this is the half

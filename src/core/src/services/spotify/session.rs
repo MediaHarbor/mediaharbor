@@ -2915,8 +2915,7 @@ impl LibrespotService {
                     return Err(MhError::Other(
                         "Spotify isn't serving any downloadable stream for this track. \
                          It likely uses Spotify's new UUID-based audio delivery, which \
-                         the native sp_dc downloader can't fetch yet. Switch to Votify \
-                         in Settings → Spotify → Downloader, or pick a different track."
+                         MediaHarbor can't fetch yet. Pick a different track."
                             .to_string(),
                     ));
                 }
@@ -2926,8 +2925,7 @@ impl LibrespotService {
                 let q = preferred_quality;
                 return Err(MhError::Other(format!(
                     "Spotify doesn't have {q} available for this track. \
-                     Try a different quality, or switch to Votify in \
-                     Settings → Spotify → Downloader if you want the MP4/AAC tier."
+                     Try a different quality."
                 )));
             }
 

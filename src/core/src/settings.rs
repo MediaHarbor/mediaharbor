@@ -34,25 +34,7 @@ const GAMDL_RENAMES: &[(&str, &str)] = &[
     ("mv_resolution", "music_video_resolution"),
 ];
 
-/// votify keys that match MediaHarbor's `spotify_*` setting names one-for-one.
-#[rustfmt::skip]
-const VOTIFY_PASSTHROUGH: &[&str] = &[
-    "cookies_path", "audio_quality", "audio_download_mode", "audio_remux_mode",
-    "video_format", "video_resolution", "video_remux_mode", "cover_size", "wvd_path",
-    "no_drm", "wait_interval", "overwrite", "no_synced_lyrics_file", "save_playlist_file",
-    "save_cover_file", "synced_lyrics_only", "album_folder_template",
-    "compilation_folder_template", "podcast_folder_template", "no_album_folder_template",
-    "single_disc_file_template", "multi_disc_file_template", "podcast_file_template",
-    "no_album_file_template", "playlist_file_template", "date_tag_template", "truncate",
-    "exclude_tags", "log_level", "no_exceptions", "artist_media_option", "prefer_video",
-    "session_type",
-];
-
-/// votify keys MediaHarbor spells differently.
-const VOTIFY_RENAMES: &[(&str, &str)] =
-    &[("output_path", "output"), ("dll_path", "spotify_dll_path")];
-
-/// These maps are **whitelists**: `save_service_config` only writes keys present
+/// This map is a **whitelist**: `save_service_config` only writes keys present
 /// here, so a setting the downloader does not understand never reaches its INI.
 fn key_map(
     passthrough: &[&'static str],
@@ -67,10 +49,6 @@ fn key_map(
 
 pub fn apple_to_gamdl_key_map() -> HashMap<&'static str, &'static str> {
     key_map(GAMDL_PASSTHROUGH, GAMDL_RENAMES)
-}
-
-pub fn spotify_to_votify_key_map() -> HashMap<&'static str, &'static str> {
-    key_map(VOTIFY_PASSTHROUGH, VOTIFY_RENAMES)
 }
 
 pub const CURRENT_SCHEMA_VERSION: u32 = 5;
@@ -167,41 +145,12 @@ pub fn settings_grouping_table() -> &'static [(&'static str, &'static str)] {
     ("spotify_client_id",                   "services.spotify.clientId"),
     ("spotify_client_secret",               "services.spotify.clientSecret"),
     ("spotify_cookies_path",                "services.spotify.cookiesPath"),
-    ("spotify_output_path",                 "services.spotify.outputPath"),
-    ("spotify_audio_quality",               "services.spotify.audioQuality"),
     ("spotify_audio_download_mode",         "services.spotify.audioDownloadMode"),
-    ("spotify_audio_remux_mode",            "services.spotify.audioRemuxMode"),
-    ("spotify_video_format",                "services.spotify.videoFormat"),
-    ("spotify_video_resolution",            "services.spotify.videoResolution"),
-    ("spotify_video_remux_mode",            "services.spotify.videoRemuxMode"),
     ("spotify_cover_size",                  "services.spotify.coverSize"),
     ("spotify_wvd_path",                    "services.spotify.wvdPath"),
-    ("spotify_no_drm",                      "services.spotify.noDrm"),
-    ("spotify_wait_interval",               "services.spotify.waitInterval"),
     ("spotify_overwrite",                   "services.spotify.overwrite"),
     ("spotify_no_synced_lyrics_file",       "services.spotify.noSyncedLyricsFile"),
-    ("spotify_save_playlist_file",          "services.spotify.savePlaylistFile"),
-    ("spotify_save_cover_file",             "services.spotify.saveCoverFile"),
     ("spotify_synced_lyrics_only",          "services.spotify.syncedLyricsOnly"),
-    ("spotify_album_folder_template",       "services.spotify.albumFolderTemplate"),
-    ("spotify_compilation_folder_template", "services.spotify.compilationFolderTemplate"),
-    ("spotify_podcast_folder_template",     "services.spotify.podcastFolderTemplate"),
-    ("spotify_no_album_folder_template",    "services.spotify.noAlbumFolderTemplate"),
-    ("spotify_single_disc_file_template",   "services.spotify.singleDiscFileTemplate"),
-    ("spotify_multi_disc_file_template",    "services.spotify.multiDiscFileTemplate"),
-    ("spotify_podcast_file_template",       "services.spotify.podcastFileTemplate"),
-    ("spotify_no_album_file_template",      "services.spotify.noAlbumFileTemplate"),
-    ("spotify_playlist_file_template",      "services.spotify.playlistFileTemplate"),
-    ("spotify_date_tag_template",           "services.spotify.dateTagTemplate"),
-    ("spotify_truncate",                    "services.spotify.truncate"),
-    ("spotify_exclude_tags",                "services.spotify.excludeTags"),
-    ("spotify_log_level",                   "services.spotify.logLevel"),
-    ("spotify_no_exceptions",               "services.spotify.noExceptions"),
-    ("spotify_artist_media_option",         "services.spotify.artistMediaOption"),
-    ("spotify_prefer_video",                "services.spotify.preferVideo"),
-    ("spotify_session_type",                "services.spotify.sessionType"),
-    ("spotify_dll_path",                    "services.spotify.dllPath"),
-    ("spotify_downloader_backend",          "services.spotify.downloaderBackend"),
     ("spotify_native_quality",              "services.spotify.nativeQuality"),
     ("spotify_sync_playback_history",       "services.spotify.syncPlaybackHistory"),
     ("spotify_telemetry_enabled",           "services.spotify.telemetryEnabled"),
@@ -374,7 +323,7 @@ pub fn settings_file_path(user_data: &Path) -> PathBuf {
     user_data.join("mh-settings.json")
 }
 
-pub fn spotify_config_path(user_data: &Path) -> PathBuf {
+fn legacy_votify_config_path(user_data: &Path) -> PathBuf {
     user_data.join("votify_config.ini")
 }
 
@@ -495,9 +444,7 @@ pub async fn load_settings(user_data: &Path) -> Settings {
             .to_string();
     }
 
-    if let Ok(spotify_cfg) = load_service_config(&spotify_config_path(user_data)).await {
-        settings = merge_service_settings_json(settings, spotify_cfg, "spotify");
-    }
+    let _ = fs::remove_file(legacy_votify_config_path(user_data)).await;
     if let Ok(apple_cfg) = load_service_config(&apple_config_path(user_data)).await {
         settings = merge_service_settings_json(settings, apple_cfg, "apple");
     }
@@ -515,16 +462,11 @@ pub async fn load_settings(user_data: &Path) -> Settings {
 pub async fn save_settings(settings: &Settings, user_data: &Path) -> MhResult<()> {
     let mut s = settings.clone();
     if s.create_platform_subfolders {
-        s.spotify_output_path = std::path::Path::new(&s.download_location)
-            .join("Spotify")
-            .to_string_lossy()
-            .to_string();
         s.apple_output_path = std::path::Path::new(&s.download_location)
             .join("Apple Music")
             .to_string_lossy()
             .to_string();
     } else {
-        s.spotify_output_path = s.download_location.clone();
         s.apple_output_path = s.download_location.clone();
     }
 
@@ -532,7 +474,6 @@ pub async fn save_settings(settings: &Settings, user_data: &Path) -> MhResult<()
     let json = serde_json::to_string_pretty(&nested)?;
     fs::write(settings_file_path(user_data), json).await?;
 
-    save_service_config(&spotify_config_path(user_data), &s, "spotify").await?;
     save_service_config(&apple_config_path(user_data), &s, "apple").await?;
 
     Ok(())
@@ -545,9 +486,6 @@ struct IniTarget {
     renames: &'static [(&'static str, &'static str)],
     /// Rewrites a value on the way out, keyed by the *downloader's* key name.
     fixup: Option<fn(&str, &str) -> String>,
-    /// Carry over keys already in the file that MediaHarbor does not manage,
-    /// instead of dropping them when the file is rewritten.
-    keep_unmanaged: bool,
 }
 
 /// An unset or bare `N_m3u8DL-RE` has to become a real path, because gamdl execs
@@ -569,14 +507,6 @@ fn ini_target(prefix: &str) -> Option<IniTarget> {
             passthrough: GAMDL_PASSTHROUGH,
             renames: GAMDL_RENAMES,
             fixup: Some(gamdl_fixup),
-            keep_unmanaged: false,
-        }),
-        "spotify" => Some(IniTarget {
-            section: "votify",
-            passthrough: VOTIFY_PASSTHROUGH,
-            renames: VOTIFY_RENAMES,
-            fixup: None,
-            keep_unmanaged: true,
         }),
         _ => None,
     }
@@ -607,17 +537,6 @@ pub async fn save_service_config(
         }
     }
 
-    if target.keep_unmanaged {
-        let managed: std::collections::HashSet<&str> = key_map.values().copied().collect();
-        if let Ok(existing) = fs::read_to_string(config_path).await {
-            for (k, v) in existing.lines().filter_map(parse_ini_line) {
-                if !managed.contains(k) {
-                    ini.push_str(&format!("{} = {}\n", k, v));
-                }
-            }
-        }
-    }
-
     fs::write(config_path, ini).await?;
     Ok(())
 }
@@ -643,12 +562,7 @@ pub async fn load_service_config(config_path: &Path) -> MhResult<HashMap<String,
         return Ok(serde_json::from_str(&data)?);
     }
 
-    let prefix = if data.contains("[votify]") {
-        "spotify"
-    } else {
-        "apple"
-    };
-    let target = ini_target(prefix).expect("both ini prefixes have a target");
+    let target = ini_target("apple").expect("gamdl has an ini target");
     let to_app: HashMap<&str, &str> = key_map(target.passthrough, target.renames)
         .into_iter()
         .map(|(app, ini)| (ini, app))
@@ -747,13 +661,6 @@ mod tests {
     }
 
     #[test]
-    fn spotify_key_map_has_expected_keys() {
-        let m = spotify_to_votify_key_map();
-        assert_eq!(m["output_path"], "output");
-        assert_eq!(m["prefer_video"], "prefer_video");
-    }
-
-    #[test]
     fn every_flat_key_is_in_grouping_table() {
         let flat = serde_json::to_value(Settings::default()).unwrap();
         let obj = flat.as_object().unwrap();
@@ -842,8 +749,8 @@ mod tests {
         assert!(nested.get("services").is_some(), "expected nested services");
         assert!(nested.get("general").is_some(), "expected nested general");
         assert!(
-            nested.pointer("/services/spotify/audioQuality").is_some(),
-            "expected services.spotify.audioQuality"
+            nested.pointer("/services/spotify/coverSize").is_some(),
+            "expected services.spotify.coverSize"
         );
         assert!(
             nested.pointer("/tools/ytdlp/sponsorblockMark").is_some(),
@@ -878,8 +785,6 @@ mod tests {
     async fn nested_disk_file_still_generates_ini() {
         let dir = tempdir().unwrap();
         let settings = Settings {
-            spotify_audio_quality: "OGG_VORBIS_320".into(),
-            spotify_prefer_video: true,
             apple_cover_size: 5000,
             ..Default::default()
         };
@@ -896,16 +801,6 @@ mod tests {
             "disk file must be nested"
         );
 
-        let votify = fs::read_to_string(&spotify_config_path(dir.path()))
-            .await
-            .unwrap();
-        assert!(votify.contains("[votify]"));
-        assert!(
-            votify.contains("audio_quality = OGG_VORBIS_320"),
-            "votify INI lost the spotify setting: {votify}"
-        );
-        assert!(votify.contains("prefer_video = true"));
-
         let gamdl = fs::read_to_string(&apple_config_path(dir.path()))
             .await
             .unwrap();
@@ -917,23 +812,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_leftover_votify_config_is_deleted_and_ignored() {
+        let dir = tempdir().unwrap();
+        let ini = legacy_votify_config_path(dir.path());
+        fs::write(&ini, "[votify]\ncover_size = small\n")
+            .await
+            .unwrap();
+
+        let loaded = load_settings(dir.path()).await;
+        assert_eq!(
+            loaded.spotify_cover_size,
+            Settings::default().spotify_cover_size
+        );
+        assert!(!ini.exists());
+    }
+
+    #[tokio::test]
     async fn legacy_flat_file_migrates_and_backs_up() {
         let dir = tempdir().unwrap();
         let path = settings_file_path(dir.path());
-        let legacy = r#"{"theme":"dark","spotify_audio_quality":"OGG_VORBIS_320","max_retries":9}"#;
+        let legacy = r#"{"theme":"dark","spotify_cover_size":"small","max_retries":9}"#;
         fs::write(&path, legacy).await.unwrap();
 
         let loaded = load_settings(dir.path()).await;
         assert_eq!(loaded.theme, "dark");
-        assert_eq!(loaded.spotify_audio_quality, "OGG_VORBIS_320");
+        assert_eq!(loaded.spotify_cover_size, "small");
         assert_eq!(loaded.max_retries, 9);
         assert_eq!(loaded.schema_version, CURRENT_SCHEMA_VERSION);
 
         let on_disk: Value =
             serde_json::from_str(&fs::read_to_string(&path).await.unwrap()).unwrap();
         assert_eq!(
-            on_disk.pointer("/services/spotify/audioQuality"),
-            Some(&Value::String("OGG_VORBIS_320".into()))
+            on_disk.pointer("/services/spotify/coverSize"),
+            Some(&Value::String("small".into()))
         );
         assert_eq!(
             on_disk.pointer("/general/theme"),

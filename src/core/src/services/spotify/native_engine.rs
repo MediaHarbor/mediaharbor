@@ -280,8 +280,7 @@ pub async fn download_with_native_spotify(
 ) -> MhResult<BatchOutcome> {
     if let SpotifyUrlSupport::Unsupported(kind) = classify_spotify_url(url) {
         return Err(MhError::Unsupported(format!(
-            "Native Spotify downloader can't handle {kind} links. \
-             Open Settings → Spotify → Downloader and switch to Votify to download this link."
+            "Spotify {kind} links aren't supported yet."
         )));
     }
 

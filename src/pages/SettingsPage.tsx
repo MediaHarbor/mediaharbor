@@ -59,10 +59,7 @@ import {
   APPLE_UPLOADED_VIDEO_QUALITY_OPTS,
   CONVERSION_CODEC_OPTS,
   SPOTIFY_AUDIO_DOWNLOAD_MODE_OPTS,
-  SPOTIFY_AUDIO_REMUX_MODE_OPTS,
   SPOTIFY_COVER_SIZE_OPTS,
-  SPOTIFY_LOG_LEVEL_OPTS,
-  SPOTIFY_SESSION_TYPE_OPTS,
   THEME_OPTS,
   TIDAL_DEVICE_TYPE_OPTS,
   TIDAL_VIDEO_QUALITY_OPTS,
@@ -2130,17 +2127,13 @@ function TidalTab({ s, set }: { s: Partial<Settings>; set: SettingsSetter }) {
 
 function SpotifyTab({
   s,
-  set,
   browseFile,
 }: {
   s: Partial<Settings>;
-  set: SettingsSetter;
   browseFile: (key: keyof Settings) => void;
 }) {
   const [loginStatus, setLoginStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [loginMessage, setLoginMessage] = useState('');
-  const backend = s.spotify_downloader_backend || 'native';
-  const isVotify = backend === 'votify';
 
   useEffect(() => {
     if (!s.spotify_cookies_path) return;
@@ -2191,23 +2184,6 @@ function SpotifyTab({
 
   return (
     <>
-      <Section title="Downloader">
-        <Row
-          label="Backend"
-          help="Native needs no setup. Votify needs Python but adds podcasts, music videos, and FLAC."
-        >
-          <Select value={backend} onValueChange={(v) => set('spotify_downloader_backend', v)}>
-            <SelectTrigger className="w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="native">Native (recommended)</SelectItem>
-              <SelectItem value="votify">Votify (legacy CLI)</SelectItem>
-            </SelectContent>
-          </Select>
-        </Row>
-      </Section>
-
       <Section title="Spotify Account">
         <div className="rounded-md border border-blue-500/30 bg-blue-500/5 px-4 py-3 text-xs text-blue-600 dark:text-blue-400 mb-2">
           Connect your Spotify account for personalized search. Uses your cookies file from the
@@ -2244,63 +2220,27 @@ function SpotifyTab({
         <Pth
           k="spotify_cookies_path"
           label="Cookies Path"
-          help="Netscape format cookies file from spotify.com. Used by both backends."
+          help="Netscape format cookies file from spotify.com"
           placeholder="Path to spotify.com cookies.txt"
           on={browseFile}
         />
         <Pth
           k="spotify_wvd_path"
           label="WVD Path"
-          help=".wvd file for DRM decryption (required for native Spotify AAC downloads)"
+          help=".wvd file for DRM decryption (required for Spotify downloads and playback)"
           placeholder="Path to .wvd file"
           on={browseFile}
         />
-        <fieldset
-          disabled={!isVotify}
-          className={cn(!isVotify && 'opacity-50 cursor-not-allowed space-y-3', 'space-y-3')}
-        >
-          <Sel
-            k="spotify_session_type"
-            label="Session Type"
-            help="How votify authenticates with Spotify"
-            options={SPOTIFY_SESSION_TYPE_OPTS}
-            fallback="librespot"
-            w="w-36"
-          />
-          {(s.spotify_session_type || 'librespot') === 'desktop' && (
-            <Pth
-              k="spotify_dll_path"
-              label="Spotify DLL Path"
-              help="Spotify DLL file for desktop session decryption"
-              placeholder="Path to Spotify DLL"
-              on={browseFile}
-            />
-          )}
-          <Chk k="spotify_no_drm" label="No DRM (only download non-DRM content)" />
-        </fieldset>
       </Section>
 
       <Section title="Audio">
         <Sel
           k="spotify_audio_download_mode"
           label="Download mode"
-          help={
-            isVotify
-              ? 'Which tool Votify uses to fetch the audio'
-              : 'Buffered fetches the file first so the progress bar is exact; Stream lets FFmpeg pull it directly'
-          }
+          help="Buffered fetches the file first so the progress bar is exact; Stream lets FFmpeg pull it directly"
           options={SPOTIFY_AUDIO_DOWNLOAD_MODE_OPTS}
           fallback="ytdlp"
           w="w-36"
-        />
-        <Sel
-          k="spotify_audio_remux_mode"
-          label="Audio remux mode"
-          help={!isVotify ? 'The native backend always remuxes with FFmpeg' : undefined}
-          options={SPOTIFY_AUDIO_REMUX_MODE_OPTS}
-          fallback="ffmpeg"
-          w="w-36"
-          disabled={!isVotify}
         />
         <Sel
           k="spotify_cover_size"
@@ -2318,75 +2258,11 @@ function SpotifyTab({
           help="When off, a track already on disk is left alone and counted as skipped"
         />
         <Chk
-          k="spotify_save_cover_file"
-          label="Save cover file"
-          help="The native downloader follows General → Artwork & Metadata."
-          disabled={!isVotify}
-        />
-        <Chk
-          k="spotify_save_playlist_file"
-          label="Save playlist file"
-          help="The native downloader follows General → File Naming."
-          disabled={!isVotify}
-        />
-        <Chk
           k="spotify_no_synced_lyrics_file"
           label="Don't create synced lyrics file"
           help="Suppresses the sidecar for Spotify only; embedded lyrics are unaffected."
         />
         <Chk k="spotify_synced_lyrics_only" label="Download synced lyrics only (no audio)" />
-      </Section>
-
-      <Section title="Output Templates" disabled={!isVotify}>
-        <Txt
-          k="spotify_album_folder_template"
-          label="Album folder"
-          help="{album_artist}, {album}"
-          fallback="{album_artist}/{album}"
-        />
-        <Txt
-          k="spotify_single_disc_file_template"
-          label="Single disc file"
-          help="{track}, {title}"
-          fallback="{track:02d} {title}"
-        />
-        <Txt
-          k="spotify_multi_disc_file_template"
-          label="Multi disc file"
-          help="{disc}, {track}, {title}"
-          fallback="{disc}-{track:02d} {title}"
-        />
-        <Txt
-          k="spotify_playlist_file_template"
-          label="Playlist file"
-          help="{playlist_title}, {track}, {title}"
-          fallback="Playlists/{playlist_title}/{track:02d} {title}"
-        />
-        <Num
-          k="spotify_truncate"
-          label="Truncate"
-          help="Max length for file/folder names"
-          fallback={40}
-          w="w-28"
-        />
-      </Section>
-
-      <Section title="Advanced" disabled={!isVotify}>
-        <Num
-          k="spotify_wait_interval"
-          label="Wait interval (seconds)"
-          help="Delay between downloads"
-          fallback={10}
-          w="w-28"
-        />
-        <Sel
-          k="spotify_log_level"
-          label="Log level"
-          options={SPOTIFY_LOG_LEVEL_OPTS}
-          fallback="INFO"
-          w="w-32"
-        />
-        <Chk k="spotify_no_exceptions" label="Don't print exceptions" />
       </Section>
 
       <Section title="Telemetry & playback history">

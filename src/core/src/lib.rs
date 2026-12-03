@@ -1598,10 +1598,6 @@ impl BackendState {
     }
 
     pub async fn clear_spotify_credentials(&self) -> MhResult<()> {
-        let config_path = settings::spotify_config_path(&self.user_data);
-        if config_path.exists() {
-            tokio::fs::remove_file(&config_path).await?;
-        }
         {
             let mut svc = self.librespot.write().await;
             svc.logout();
@@ -2427,7 +2423,6 @@ impl BackendState {
         for dep in PIP_DEPS {
             deps.insert(dep.status_key.to_string(), pip_dep_present(dep, &venv_pkgs));
         }
-        deps.insert("bento4".to_string(), installers::bento4::detect().is_some());
         for spec in installers::MANAGED_BINARIES {
             deps.insert(spec.id.to_string(), (spec.detect)().is_some());
         }
@@ -2539,13 +2534,6 @@ impl BackendState {
             },
             "ffmpeg" => {
                 installers::ffmpeg::download_and_install_ffmpeg(
-                    |pct, msg| make_progress(pct, msg),
-                    force,
-                )
-                .await
-            }
-            "bento4" | "mp4decrypt" => {
-                installers::bento4::download_and_install_bento4(
                     |pct, msg| make_progress(pct, msg),
                     force,
                 )
@@ -2733,11 +2721,7 @@ impl BackendState {
             versions.insert("python".to_string(), v);
         }
 
-        let pip_deps = [
-            ("ytdlp", "yt-dlp"),
-            ("apple", "gamdl"),
-            ("spotify", "votify"),
-        ];
+        let pip_deps = [("ytdlp", "yt-dlp"), ("apple", "gamdl")];
         let mut venv_versions: std::collections::HashMap<&str, String> =
             std::collections::HashMap::new();
         if venv_manager::is_venv_ready() {
@@ -2876,15 +2860,6 @@ const PIP_DEPS: &[PipDep] = &[
         path_binary: "gamdl",
         skip_install_if_on_path: false,
     },
-    PipDep {
-        aliases: &["spotify", "votify"],
-        status_key: "spotify",
-        label: "votify",
-        packages: &["votify[librespot]", "certifi"],
-        installed_when: &["votify", "librespot"],
-        path_binary: "votify",
-        skip_install_if_on_path: false,
-    },
 ];
 
 /// `pip list` for the managed venv, or an empty string when there is no venv or
@@ -3006,7 +2981,7 @@ mod version_probe_tests {
                 "ffmpeg version n9.0 Copyright (c) 2000-2026 the FFmpeg developers",
                 "9.0",
             ),
-            ("votify, version 1.9.9", "1.9.9"),
+            ("gamdl, version 2.5.1", "2.5.1"),
             ("2026.07.04", "2026.07.04"),
             ("N_m3u8DL-RE 0.6.0-beta", "0.6.0-beta"),
         ];
@@ -3042,16 +3017,15 @@ mod dep_probe_tests {
 Package            Version
 ------------------ -----------
 certifi            2026.7.22
-librespot          0.0.1
-votify             1.9.9
+gamdl              2.5.1
 yt-dlp             2026.8.19
 ";
 
     #[test]
     fn matches_a_package_by_exact_name() {
         assert!(pip_list_has(PIP_LIST, "yt-dlp"));
-        assert!(pip_list_has(PIP_LIST, "votify"));
-        assert!(!pip_list_has(PIP_LIST, "gamdl"));
+        assert!(pip_list_has(PIP_LIST, "gamdl"));
+        assert!(!pip_list_has(PIP_LIST, "streamrip"));
     }
 
     /// The loose `contains` this replaced reported yt-dlp as installed here.

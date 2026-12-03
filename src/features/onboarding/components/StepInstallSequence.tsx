@@ -41,11 +41,6 @@ const REQUIRED_DEPS: DepDef[] = [
 
 const OPTIONAL_DEPS: DepDef[] = [
   {
-    id: 'spotify',
-    label: 'Spotify tools (votify)',
-    why: 'Lossless Spotify downloads. Skip if you don’t plan to use Spotify.',
-  },
-  {
     id: 'apple',
     label: 'Apple Music tools (gamdl)',
     why: 'Lossless Apple Music downloads. Skip if you don’t plan to use Apple Music.',
@@ -78,7 +73,6 @@ export function StepInstallSequence({ onInstallingChange, onAllDone }: StepInsta
         python: r.python ?? false,
         ffmpeg: r.ffmpeg ?? false,
         ytdlp: r.ytdlp ?? false,
-        spotify: r.spotify ?? false,
         apple: r.apple ?? false,
       });
       setCheckedDeps(true);
@@ -120,7 +114,6 @@ export function StepInstallSequence({ onInstallingChange, onAllDone }: StepInsta
       python: r.python ?? false,
       ffmpeg: r.ffmpeg ?? false,
       ytdlp: r.ytdlp ?? false,
-      spotify: r.spotify ?? false,
       apple: r.apple ?? false,
     };
     setInstalled((s) => ({ ...s, ...map }));
