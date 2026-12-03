@@ -123,6 +123,40 @@ fn default_limit() -> u32 {
     25
 }
 
+impl Page {
+    pub fn sub_pages(self, max: u32) -> impl Iterator<Item = (u32, u32)> {
+        let end = self.offset.saturating_add(self.limit);
+        let max = max.max(1);
+        (self.offset..end)
+            .step_by(max as usize)
+            .map(move |offset| (offset, max.min(end - offset)))
+    }
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::Page;
+
+    #[test]
+    fn a_page_splits_into_requests_the_service_accepts() {
+        let page = Page {
+            offset: 200,
+            limit: 250,
+        };
+        let parts: Vec<_> = page.sub_pages(100).collect();
+        assert_eq!(parts, vec![(200, 100), (300, 100), (400, 50)]);
+    }
+
+    #[test]
+    fn a_small_page_is_one_request() {
+        let page = Page {
+            offset: 0,
+            limit: 25,
+        };
+        assert_eq!(page.sub_pages(100).collect::<Vec<_>>(), vec![(0, 25)]);
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServiceLibraryPage<T> {
     pub items: Vec<T>,
