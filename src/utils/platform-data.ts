@@ -374,6 +374,17 @@ export function detectPlatform(url: string): Platform | OrpheusPlatform | 'gener
   return 'generic';
 }
 
+export function downloadPlatformFor(
+  url: string,
+  installedOrpheusModules: ReadonlySet<string>
+): Platform | OrpheusPlatform | 'generic' | null {
+  const platform = detectPlatform(url);
+  if (platform && platform in ORPHEUS_SERVICES && !installedOrpheusModules.has(platform)) {
+    return 'generic';
+  }
+  return platform;
+}
+
 export function contextUriFor(
   platform: string,
   kind: MediaKind,

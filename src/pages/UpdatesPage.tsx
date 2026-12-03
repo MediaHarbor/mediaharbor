@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { logError, logWarning, logInfo } from '@/utils/logger';
 import { tauriAPI, type UpdateChannel, type UpdateStatus } from '@/tauri-bridge';
+import { queryClient } from '@/lib/queryClient';
+import { orpheusKeys } from '@/hooks/useOrpheusModules';
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
@@ -510,6 +512,7 @@ function OrpheusDLSection() {
       ]);
       setOrpheusInstalled(deps.orpheus_installed);
       setModules(deps.modules);
+      queryClient.setQueryData(orpheusKeys.status, deps);
       const mods = (settings?.orpheus_dl_enabled_modules ?? 'tidal,qobuz,deezer')
         .split(',')
         .map((m: string) => m.trim())
