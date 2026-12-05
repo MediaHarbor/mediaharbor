@@ -1,5 +1,41 @@
 # Changelog
 
+## [3.1.0] - 2026-12-05
+
+_If you are upgrading: the votify backend is gone, so Spotify downloads that used it now go through the native downloader, and Spotify no longer needs Python._
+
+### Changed
+
+- Get Spotify's Widevine keys from the built-in decrypter, so Spotify downloads and playback no longer need Python ([`ee23e63`](https://github.com/MediaHarbor/mediaharbor/commit/ee23e6317f4b3f0045ada51bbc2fe3b8ec41188f))
+- Use aria2c for yt-dlp downloads by default on new installs, and offer it during setup where a build exists ([`4509630`](https://github.com/MediaHarbor/mediaharbor/commit/450963028a85aef30794aa6a9dc649cb7fd72f8c))
+- Prefer H.264 for YouTube video on macOS, so Macs without an AV1 decoder can show it ([`71f38da`](https://github.com/MediaHarbor/mediaharbor/commit/71f38da24973b6ad124e277114460a8c388fc88a))
+- Update Tauri to 2.12, and update dependencies with security fixes ([`e31d6d6`](https://github.com/MediaHarbor/mediaharbor/commit/e31d6d6510ee42f1c3f01f9b303fb975ed152ae5), [`c8b00f2`](https://github.com/MediaHarbor/mediaharbor/commit/c8b00f2ac804075aaf3e70b88c837ddf7b5a30f5))
+
+### Added
+
+- Add a Stable/Nightly release channel for yt-dlp ([`ba98d46`](https://github.com/MediaHarbor/mediaharbor/commit/ba98d46f63a350c106f3eb6bd4818c854db58bc0))
+- Add Reset settings to default under Settings → General → Advanced ([`8c83ea9`](https://github.com/MediaHarbor/mediaharbor/commit/8c83ea97637f9e4408a8af37aaae2774a5ed622c))
+- Remember the library's last source, tab and view between launches ([`cd0f0d6`](https://github.com/MediaHarbor/mediaharbor/commit/cd0f0d65cd4e31ab3375f7169aa5254d8529609f))
+
+### Removed
+
+- **Breaking:** remove the votify backend, whose upstream is gone; Spotify podcast, episode, audiobook, music video and artist links can't be downloaded until the native downloader supports them ([`3c6dd68`](https://github.com/MediaHarbor/mediaharbor/commit/3c6dd68e0392943f0381455b9a03bfb796bcc6ce))
+- Remove the Bento4 installer, which only votify used ([`3c6dd68`](https://github.com/MediaHarbor/mediaharbor/commit/3c6dd68e0392943f0381455b9a03bfb796bcc6ce))
+
+### Fixed
+
+- Download every track of Qobuz playlists longer than 50 tracks ([`f24b290`](https://github.com/MediaHarbor/mediaharbor/commit/f24b2900a15225c1d703945e258c4166db6e6e79), [#48](https://github.com/MediaHarbor/mediaharbor/issues/48))
+- Download every track of long Deezer playlists, Tidal artists and Apple Music albums ([`3e32baa`](https://github.com/MediaHarbor/mediaharbor/commit/3e32baa638852e840bda90964fa761b8471daebe))
+- Stop Tidal and Apple Music library lists skipping every other hundred items ([`712ab61`](https://github.com/MediaHarbor/mediaharbor/commit/712ab616fe05c3fa2276c81d9eccaba10333a5b4))
+- Keep Qobuz playback going into the next track when the CDN answers the end of a file with the whole file ([`3615026`](https://github.com/MediaHarbor/mediaharbor/commit/36150265fcc3fb46a2de67019f8dd1187a211389), [#47](https://github.com/MediaHarbor/mediaharbor/pull/47)) (Chevek)
+- Explain why Spotify sign-in fails when the cookies file has no `sp_dc` cookie, and read cookie files with `#HttpOnly_` lines or a BOM ([`49ef6c8`](https://github.com/MediaHarbor/mediaharbor/commit/49ef6c8c0611be95fdd3c09bb88ffb6272e5bb23), [#45](https://github.com/MediaHarbor/mediaharbor/issues/45))
+- Play local videos with sound, keep the picture in sync when seeking, and let videos go fullscreen on macOS ([`71f38da`](https://github.com/MediaHarbor/mediaharbor/commit/71f38da24973b6ad124e277114460a8c388fc88a))
+- Embed Spotify's original-size cover (about 1500 px) for Extra large instead of 640 px ([`2819204`](https://github.com/MediaHarbor/mediaharbor/commit/2819204ce68106bd75fcb5a8a10d3d585b608983))
+- Download OrpheusDL links with yt-dlp when their module isn't installed ([`c525cdc`](https://github.com/MediaHarbor/mediaharbor/commit/c525cdcb7312aef95bef0dfb04b4e6f6799480ef))
+- Stop ffmpeg running on after a download is cancelled, on macOS and Linux ([`02f779d`](https://github.com/MediaHarbor/mediaharbor/commit/02f779dde7350b54ff93e22ceea44f73e1b87d1b))
+- Play directory radio stations with your edits from the station editor ([`822b19f`](https://github.com/MediaHarbor/mediaharbor/commit/822b19fa234e82a0cd2dc4f2eae56a08297a3d84))
+- Stop writing an Apple Music debug file to `/tmp` ([`779058c`](https://github.com/MediaHarbor/mediaharbor/commit/779058c442ca1fe0ff5d0a38ea7dc79e19510ae4))
+
 ## [3.0.0] - 2026-10-02
 
 _If you are upgrading: settings are migrated on first launch, and the 2.x file is kept as `mh-settings.json.bak`._
@@ -52,5 +88,6 @@ _If you are upgrading: settings are migrated on first launch, and the 2.x file i
 
 _Changes in this and earlier releases are listed on [GitHub Releases](https://github.com/MediaHarbor/mediaharbor/releases)._
 
+[3.1.0]: https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.1.0
 [3.0.0]: https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.0.0
 [2.2.0]: https://github.com/MediaHarbor/mediaharbor/releases/tag/v2.2.0
