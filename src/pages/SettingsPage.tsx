@@ -22,6 +22,14 @@ import {
 } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   resolveThemePreference,
   useThemeStore,
   type ThemePreference,
@@ -59,10 +67,8 @@ import {
   APPLE_UPLOADED_VIDEO_QUALITY_OPTS,
   CONVERSION_CODEC_OPTS,
   SPOTIFY_AUDIO_DOWNLOAD_MODE_OPTS,
-  SPOTIFY_AUDIO_REMUX_MODE_OPTS,
   SPOTIFY_COVER_SIZE_OPTS,
-  SPOTIFY_LOG_LEVEL_OPTS,
-  SPOTIFY_SESSION_TYPE_OPTS,
+  YTDLP_CHANNEL_OPTS,
   THEME_OPTS,
   TIDAL_DEVICE_TYPE_OPTS,
   TIDAL_VIDEO_QUALITY_OPTS,
@@ -116,6 +122,25 @@ function Row({
         {help && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{help}</p>}
       </div>
       <div>{children}</div>
+    </div>
+  );
+}
+function ActionRow({
+  label,
+  help,
+  children,
+}: {
+  label: string;
+  help?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-0.5">
+      <div className="min-w-0">
+        <Label className="text-sm font-medium text-foreground/90 leading-none">{label}</Label>
+        {help && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{help}</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
   );
 }
@@ -450,6 +475,7 @@ type TabContext = {
   set: SettingsSetter;
   browse: (key: keyof Settings) => void;
   browseFile: (key: keyof Settings) => void;
+  onReset: () => Promise<void>;
 };
 
 /// A tab, including how to render it.
@@ -619,6 +645,19 @@ export default function SettingsPage() {
     if (file) set(key, file);
   };
 
+  const resetSettings = async () => {
+    clearTimeout(saveTimer.current);
+    const fresh = await tauriAPI.settings.reset();
+    isFirstLoad.current = true;
+    setSettings(fresh);
+    setTimeout(() => {
+      isFirstLoad.current = false;
+    }, 50);
+    invalidateSettingsDerived();
+    setTheme(resolveThemePreference((fresh.theme || 'auto') as ThemePreference));
+    setSaveState('idle');
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -778,7 +817,13 @@ export default function SettingsPage() {
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           <FieldCtx.Provider value={fieldCtx}>
-            <currentTab.Body s={settings} set={set} browse={browseFolder} browseFile={browseFile} />
+            <currentTab.Body
+              s={settings}
+              set={set}
+              browse={browseFolder}
+              browseFile={browseFile}
+              onReset={resetSettings}
+            />
           </FieldCtx.Provider>
         </div>
       </div>
@@ -994,10 +1039,12 @@ function GeneralTab({
   s,
   set,
   browse,
+  onReset,
 }: {
   s: Partial<Settings>;
   set: SettingsSetter;
   browse: (key: keyof Settings) => void;
+  onReset: () => Promise<void>;
 }) {
   return (
     <>
@@ -1292,7 +1339,112 @@ function GeneralTab({
           </>
         )}
       </Section>
+
+      <Section title="Advanced">
+        <ActionRow
+          label="Reset settings to default"
+          help="Sign-ins, the download folder and enabled services are kept."
+        >
+          <ResetSettingsButton onReset={onReset} />
+        </ActionRow>
+      </Section>
     </>
+  );
+}
+
+function ResetSettingsButton({ onReset }: { onReset: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      await onReset();
+      setOpen(false);
+    } catch (err) {
+      logError('settings', 'Failed to reset settings', errorDetail(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Reset
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset settings to default?</DialogTitle>
+            <DialogDescription>
+              Every setting goes back to its default. Sign-ins, the download folder and enabled
+              services are kept, and a backup of your current settings is saved.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirm} disabled={busy}>
+              {busy ? 'Resetting…' : 'Reset'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function YtDlpChannelRow() {
+  const { s, set } = useContext(FieldCtx);
+  const channel = s.ytdlp_channel || 'stable';
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const install = async () => {
+    setState('busy');
+    try {
+      const saved = await tauriAPI.settings.get();
+      if (saved && saved.ytdlp_channel !== channel) {
+        await tauriAPI.settings.set({ ...saved, ytdlp_channel: channel });
+      }
+      await tauriAPI.updates.installDep('ytdlp', true);
+      setState('done');
+    } catch (err) {
+      logError('settings', 'Failed to install yt-dlp', errorDetail(err));
+      setState('idle');
+    }
+  };
+  return (
+    <ActionRow
+      label="Release channel"
+      help="Nightly gets fixes for YouTube changes before they reach a stable release."
+    >
+      {state === 'done' && (
+        <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
+          <Check className="h-3.5 w-3.5" /> Installed
+        </span>
+      )}
+      <Select
+        value={channel}
+        onValueChange={(v) => {
+          set('ytdlp_channel', v);
+          setState('idle');
+        }}
+      >
+        <SelectTrigger className="w-36">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {YTDLP_CHANNEL_OPTS.map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button variant="outline" size="sm" onClick={install} disabled={state === 'busy'}>
+        {state === 'busy' && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+        {state === 'busy' ? 'Installing…' : 'Install'}
+      </Button>
+    </ActionRow>
   );
 }
 
@@ -1442,6 +1594,10 @@ function YtDlpTab({
 }) {
   return (
     <>
+      <Section title="Version">
+        <YtDlpChannelRow />
+      </Section>
+
       <Section title="Output">
         <Txt
           k="download_output_template"
@@ -1458,7 +1614,11 @@ function YtDlpTab({
           help="Passes --no-overwrites; complements the dedup ledger."
           dflt
         />
-        <Chk k="use_aria2" label="Use aria2c for downloading" />
+        <Chk
+          k="use_aria2"
+          label="Use aria2c for downloading"
+          help="Falls back to yt-dlp's own downloader when aria2c isn't installed"
+        />
         {s.use_aria2 && (
           <Txt
             k="aria2c_args"
@@ -2130,17 +2290,34 @@ function TidalTab({ s, set }: { s: Partial<Settings>; set: SettingsSetter }) {
 
 function SpotifyTab({
   s,
-  set,
   browseFile,
 }: {
   s: Partial<Settings>;
-  set: SettingsSetter;
   browseFile: (key: keyof Settings) => void;
 }) {
   const [loginStatus, setLoginStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [loginMessage, setLoginMessage] = useState('');
-  const backend = s.spotify_downloader_backend || 'native';
-  const isVotify = backend === 'votify';
+  const [cookieProblem, setCookieProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    const path = s.spotify_cookies_path?.trim();
+    if (!path) {
+      setCookieProblem(null);
+      return;
+    }
+    let cancelled = false;
+    tauriAPI.spotifyAccount
+      ?.inspectCookies(path)
+      .then((problem) => {
+        if (!cancelled) setCookieProblem(problem);
+      })
+      .catch((err: unknown) => {
+        logWarning('settings', 'Spotify cookies check failed', errorDetail(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [s.spotify_cookies_path]);
 
   useEffect(() => {
     if (!s.spotify_cookies_path) return;
@@ -2170,12 +2347,17 @@ function SpotifyTab({
     setLoginStatus('loading');
     setLoginMessage('Opening Spotify login…');
     try {
+      const saved = await tauriAPI.settings.get();
+      if (saved && saved.spotify_cookies_path !== s.spotify_cookies_path) {
+        await tauriAPI.settings.set({ ...saved, spotify_cookies_path: s.spotify_cookies_path });
+      }
       const result = await tauriAPI.spotifyAccount?.login();
       setLoginStatus('success');
       setLoginMessage(`Connected as ${result?.name || result?.id || 'Spotify user'}`);
     } catch (err: unknown) {
       setLoginStatus('error');
       setLoginMessage(errorMessage(err));
+      logError('settings', 'Spotify login failed', errorDetail(err));
     }
   };
 
@@ -2191,23 +2373,6 @@ function SpotifyTab({
 
   return (
     <>
-      <Section title="Downloader">
-        <Row
-          label="Backend"
-          help="Native needs no setup. Votify needs Python but adds podcasts, music videos, and FLAC."
-        >
-          <Select value={backend} onValueChange={(v) => set('spotify_downloader_backend', v)}>
-            <SelectTrigger className="w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="native">Native (recommended)</SelectItem>
-              <SelectItem value="votify">Votify (legacy CLI)</SelectItem>
-            </SelectContent>
-          </Select>
-        </Row>
-      </Section>
-
       <Section title="Spotify Account">
         <div className="rounded-md border border-blue-500/30 bg-blue-500/5 px-4 py-3 text-xs text-blue-600 dark:text-blue-400 mb-2">
           Connect your Spotify account for personalized search. Uses your cookies file from the
@@ -2244,70 +2409,40 @@ function SpotifyTab({
         <Pth
           k="spotify_cookies_path"
           label="Cookies Path"
-          help="Netscape format cookies file from spotify.com. Used by both backends."
+          help="Netscape format cookies file from spotify.com"
           placeholder="Path to spotify.com cookies.txt"
           on={browseFile}
         />
+        {cookieProblem && (
+          <div className="flex items-start gap-2 rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-sm text-amber-500">
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+            <span>{cookieProblem}</span>
+          </div>
+        )}
         <Pth
           k="spotify_wvd_path"
           label="WVD Path"
-          help=".wvd file for DRM decryption (required for native Spotify AAC downloads)"
+          help=".wvd file for DRM decryption (required for Spotify downloads and playback)"
           placeholder="Path to .wvd file"
           on={browseFile}
         />
-        <fieldset
-          disabled={!isVotify}
-          className={cn(!isVotify && 'opacity-50 cursor-not-allowed space-y-3', 'space-y-3')}
-        >
-          <Sel
-            k="spotify_session_type"
-            label="Session Type"
-            help="How votify authenticates with Spotify"
-            options={SPOTIFY_SESSION_TYPE_OPTS}
-            fallback="librespot"
-            w="w-36"
-          />
-          {(s.spotify_session_type || 'librespot') === 'desktop' && (
-            <Pth
-              k="spotify_dll_path"
-              label="Spotify DLL Path"
-              help="Spotify DLL file for desktop session decryption"
-              placeholder="Path to Spotify DLL"
-              on={browseFile}
-            />
-          )}
-          <Chk k="spotify_no_drm" label="No DRM (only download non-DRM content)" />
-        </fieldset>
       </Section>
 
       <Section title="Audio">
         <Sel
           k="spotify_audio_download_mode"
           label="Download mode"
-          help={
-            isVotify
-              ? 'Which tool Votify uses to fetch the audio'
-              : 'Buffered fetches the file first so the progress bar is exact; Stream lets FFmpeg pull it directly'
-          }
+          help="Buffered fetches the file first so the progress bar is exact; Stream lets FFmpeg pull it directly"
           options={SPOTIFY_AUDIO_DOWNLOAD_MODE_OPTS}
           fallback="ytdlp"
           w="w-36"
-        />
-        <Sel
-          k="spotify_audio_remux_mode"
-          label="Audio remux mode"
-          help={!isVotify ? 'The native backend always remuxes with FFmpeg' : undefined}
-          options={SPOTIFY_AUDIO_REMUX_MODE_OPTS}
-          fallback="ffmpeg"
-          w="w-36"
-          disabled={!isVotify}
         />
         <Sel
           k="spotify_cover_size"
           label="Cover size"
           options={SPOTIFY_COVER_SIZE_OPTS}
           fallback="large"
-          w="w-32"
+          w="w-48"
         />
       </Section>
 
@@ -2318,75 +2453,11 @@ function SpotifyTab({
           help="When off, a track already on disk is left alone and counted as skipped"
         />
         <Chk
-          k="spotify_save_cover_file"
-          label="Save cover file"
-          help="The native downloader follows General → Artwork & Metadata."
-          disabled={!isVotify}
-        />
-        <Chk
-          k="spotify_save_playlist_file"
-          label="Save playlist file"
-          help="The native downloader follows General → File Naming."
-          disabled={!isVotify}
-        />
-        <Chk
           k="spotify_no_synced_lyrics_file"
           label="Don't create synced lyrics file"
           help="Suppresses the sidecar for Spotify only; embedded lyrics are unaffected."
         />
         <Chk k="spotify_synced_lyrics_only" label="Download synced lyrics only (no audio)" />
-      </Section>
-
-      <Section title="Output Templates" disabled={!isVotify}>
-        <Txt
-          k="spotify_album_folder_template"
-          label="Album folder"
-          help="{album_artist}, {album}"
-          fallback="{album_artist}/{album}"
-        />
-        <Txt
-          k="spotify_single_disc_file_template"
-          label="Single disc file"
-          help="{track}, {title}"
-          fallback="{track:02d} {title}"
-        />
-        <Txt
-          k="spotify_multi_disc_file_template"
-          label="Multi disc file"
-          help="{disc}, {track}, {title}"
-          fallback="{disc}-{track:02d} {title}"
-        />
-        <Txt
-          k="spotify_playlist_file_template"
-          label="Playlist file"
-          help="{playlist_title}, {track}, {title}"
-          fallback="Playlists/{playlist_title}/{track:02d} {title}"
-        />
-        <Num
-          k="spotify_truncate"
-          label="Truncate"
-          help="Max length for file/folder names"
-          fallback={40}
-          w="w-28"
-        />
-      </Section>
-
-      <Section title="Advanced" disabled={!isVotify}>
-        <Num
-          k="spotify_wait_interval"
-          label="Wait interval (seconds)"
-          help="Delay between downloads"
-          fallback={10}
-          w="w-28"
-        />
-        <Sel
-          k="spotify_log_level"
-          label="Log level"
-          options={SPOTIFY_LOG_LEVEL_OPTS}
-          fallback="INFO"
-          w="w-32"
-        />
-        <Chk k="spotify_no_exceptions" label="Don't print exceptions" />
       </Section>
 
       <Section title="Telemetry & playback history">

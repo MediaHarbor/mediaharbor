@@ -41,14 +41,14 @@ const REQUIRED_DEPS: DepDef[] = [
 
 const OPTIONAL_DEPS: DepDef[] = [
   {
-    id: 'spotify',
-    label: 'Spotify tools (votify)',
-    why: 'Lossless Spotify downloads. Skip if you don’t plan to use Spotify.',
-  },
-  {
     id: 'apple',
     label: 'Apple Music tools (gamdl)',
     why: 'Lossless Apple Music downloads. Skip if you don’t plan to use Apple Music.',
+  },
+  {
+    id: 'aria2c',
+    label: 'aria2c',
+    why: 'Faster yt-dlp downloads over several connections. Without it, yt-dlp uses its own downloader.',
   },
 ];
 
@@ -66,6 +66,7 @@ export function StepInstallSequence({ onInstallingChange, onAllDone }: StepInsta
   const [phase, setPhase] = useState<'required' | 'optional' | 'done'>('required');
   const [installing, setInstalling] = useState<string | null>(null);
   const [checkedDeps, setCheckedDeps] = useState(false);
+  const [noBuild, setNoBuild] = useState<ReadonlySet<string>>(new Set());
   const progressMap = useInstallProgress();
   const advanceTimer = useRef<number | null>(null);
 
@@ -78,9 +79,10 @@ export function StepInstallSequence({ onInstallingChange, onAllDone }: StepInsta
         python: r.python ?? false,
         ffmpeg: r.ffmpeg ?? false,
         ytdlp: r.ytdlp ?? false,
-        spotify: r.spotify ?? false,
         apple: r.apple ?? false,
+        aria2c: r.aria2c ?? false,
       });
+      setNoBuild(new Set(r.aria2c_has_build === false ? ['aria2c'] : []));
       setCheckedDeps(true);
     });
   }, []);
@@ -103,6 +105,11 @@ export function StepInstallSequence({ onInstallingChange, onAllDone }: StepInsta
 
   useEffect(() => {
     if (!checkedDeps || installing || !current) return;
+    if (noBuild.has(current.id) && !installed[current.id] && !statusMap[current.id]) {
+      setStatusMap((s) => ({ ...s, [current.id]: 'skipped' }));
+      advance();
+      return;
+    }
     if (installed[current.id] && statusMap[current.id] !== 'done') {
       const t = window.setTimeout(() => {
         setStatusMap((s) => ({ ...s, [current.id]: 'done' }));
@@ -111,7 +118,7 @@ export function StepInstallSequence({ onInstallingChange, onAllDone }: StepInsta
       advanceTimer.current = t;
       return () => window.clearTimeout(t);
     }
-  }, [checkedDeps, installed, current, installing, statusMap, advance]);
+  }, [checkedDeps, installed, current, installing, statusMap, advance, noBuild]);
 
   const verifyInstalled = async (id: string): Promise<boolean> => {
     const r = await tauriAPI.updates.checkDeps().catch(() => null);
@@ -120,8 +127,8 @@ export function StepInstallSequence({ onInstallingChange, onAllDone }: StepInsta
       python: r.python ?? false,
       ffmpeg: r.ffmpeg ?? false,
       ytdlp: r.ytdlp ?? false,
-      spotify: r.spotify ?? false,
       apple: r.apple ?? false,
+      aria2c: r.aria2c ?? false,
     };
     setInstalled((s) => ({ ...s, ...map }));
     return map[id] ?? false;

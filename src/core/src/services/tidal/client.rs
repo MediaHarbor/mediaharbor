@@ -334,8 +334,10 @@ impl TidalClient {
 
     async fn api_get(&self, path: &str, extra_params: &[(&str, &str)]) -> MhResult<Value> {
         let url = format!("{}/{}", BASE, path);
-        let mut params: Vec<(&str, &str)> =
-            vec![("countryCode", &self.country_code), ("limit", "100")];
+        let mut params: Vec<(&str, &str)> = vec![("countryCode", &self.country_code)];
+        if !extra_params.iter().any(|(k, _)| *k == "limit") {
+            params.push(("limit", "100"));
+        }
         params.extend_from_slice(extra_params);
 
         let resp = self
@@ -765,13 +767,14 @@ impl TidalClient {
 
     /// Walks a `v1` collection endpoint to the end. Without an explicit `limit` Tidal
     /// returns one default-sized page.
-    async fn paged_items(&self, path: &str) -> MhResult<Vec<Value>> {
+    async fn paged_items(&self, path: &str, extra: &[(&str, &str)]) -> MhResult<Vec<Value>> {
         let mut items: Vec<Value> = Vec::new();
         let mut offset = 0usize;
         loop {
-            let page = self
-                .api_get(path, &[("limit", "100"), ("offset", &offset.to_string())])
-                .await?;
+            let offset_str = offset.to_string();
+            let mut params = vec![("limit", "100"), ("offset", offset_str.as_str())];
+            params.extend_from_slice(extra);
+            let page = self.api_get(path, &params).await?;
             let batch = page["items"].as_array().cloned().unwrap_or_default();
             let got = batch.len();
             items.extend(batch);
@@ -788,7 +791,7 @@ impl TidalClient {
         let album_path = format!("albums/{}", album_id);
         let tracks_path = format!("albums/{}/tracks", album_id);
         let (tracks_resp, album_resp) = tokio::join!(
-            self.paged_items(&tracks_path),
+            self.paged_items(&tracks_path, &[]),
             self.api_get(&album_path, &[]),
         );
         let tracks = tracks_resp?;
@@ -836,7 +839,7 @@ impl TidalClient {
             .unwrap_or(Value::Null);
 
         let items = self
-            .paged_items(&format!("playlists/{}/tracks", playlist_id))
+            .paged_items(&format!("playlists/{}/tracks", playlist_id), &[])
             .await?;
         let rows = crate::services::common::pipeline::release_rows(&items, "/artist/name", None);
 
@@ -854,14 +857,14 @@ impl TidalClient {
     pub async fn get_artist_albums(&self, artist_id: &str) -> MhResult<Vec<String>> {
         let path = format!("artists/{}/albums", artist_id);
         let (albums_resp, eps_resp) = tokio::join!(
-            self.api_get(&path, &[("limit", "500")]),
-            self.api_get(&path, &[("filter", "EPSANDSINGLES"), ("limit", "500")]),
+            self.paged_items(&path, &[]),
+            self.paged_items(&path, &[("filter", "EPSANDSINGLES")]),
         );
 
         let mut ids = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        for resp in [albums_resp, eps_resp].into_iter().flatten() {
-            for item in resp["items"].as_array().unwrap_or(&vec![]) {
+        for items in [albums_resp, eps_resp].into_iter().flatten() {
+            for item in &items {
                 if let Some(id) = item["id"].as_u64() {
                     let id = id.to_string();
                     if seen.insert(id.clone()) {

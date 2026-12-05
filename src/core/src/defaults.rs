@@ -54,6 +54,7 @@ pub struct Settings {
     #[serde(rename = "youtubeAudioExtensions")]
     pub youtube_audio_extensions: String,
     pub use_aria2: bool,
+    pub ytdlp_channel: String,
     pub max_downloads: u32,
     pub download_speed_limit: bool,
     pub speed_limit_type: String,
@@ -190,42 +191,13 @@ pub struct Settings {
     pub youtube_api_key: String,
 
     pub spotify_cookies_path: String,
-    pub spotify_output_path: String,
-    pub spotify_audio_quality: String,
     pub spotify_audio_download_mode: String,
-    pub spotify_audio_remux_mode: String,
-    pub spotify_video_format: String,
-    pub spotify_video_resolution: String,
-    pub spotify_video_remux_mode: String,
     pub spotify_cover_size: String,
     pub spotify_wvd_path: String,
-    pub spotify_no_drm: bool,
-    pub spotify_wait_interval: u32,
     pub spotify_overwrite: bool,
     pub spotify_no_synced_lyrics_file: bool,
-    pub spotify_save_playlist_file: bool,
-    pub spotify_save_cover_file: bool,
     pub spotify_synced_lyrics_only: bool,
-    pub spotify_album_folder_template: String,
-    pub spotify_compilation_folder_template: String,
-    pub spotify_podcast_folder_template: String,
-    pub spotify_no_album_folder_template: String,
-    pub spotify_single_disc_file_template: String,
-    pub spotify_multi_disc_file_template: String,
-    pub spotify_podcast_file_template: String,
-    pub spotify_no_album_file_template: String,
-    pub spotify_playlist_file_template: String,
-    pub spotify_date_tag_template: String,
-    pub spotify_truncate: u32,
-    pub spotify_exclude_tags: String,
-    pub spotify_log_level: String,
-    pub spotify_no_exceptions: bool,
-    pub spotify_artist_media_option: String,
-    pub spotify_prefer_video: bool,
-    pub spotify_session_type: String,
-    pub spotify_dll_path: String,
 
-    pub spotify_downloader_backend: String,
     pub spotify_native_quality: String,
     pub spotify_sync_playback_history: bool,
     pub spotify_telemetry_enabled: bool,
@@ -326,7 +298,8 @@ impl Default for Settings {
             ytm_override_download_extension: false,
             youtube_video_extensions: "mp4".into(),
             youtube_audio_extensions: "mp3".into(),
-            use_aria2: false,
+            use_aria2: true,
+            ytdlp_channel: "stable".into(),
             max_downloads: 0,
             download_speed_limit: false,
             speed_limit_type: "M".into(),
@@ -454,42 +427,13 @@ impl Default for Settings {
             youtube_api_key: String::new(),
 
             spotify_cookies_path: String::new(),
-            spotify_output_path: String::new(),
-            spotify_audio_quality: "FLAC".into(),
             spotify_audio_download_mode: "ytdlp".into(),
-            spotify_audio_remux_mode: "ffmpeg".into(),
-            spotify_video_format: "mp4".into(),
-            spotify_video_resolution: "1080p".into(),
-            spotify_video_remux_mode: "ffmpeg".into(),
             spotify_cover_size: "large".into(),
             spotify_wvd_path: String::new(),
-            spotify_no_drm: false,
-            spotify_wait_interval: 10,
             spotify_overwrite: false,
             spotify_no_synced_lyrics_file: false,
-            spotify_save_playlist_file: false,
-            spotify_save_cover_file: false,
             spotify_synced_lyrics_only: false,
-            spotify_album_folder_template: "{album_artist}/{album}".into(),
-            spotify_compilation_folder_template: "Compilations/{album}".into(),
-            spotify_podcast_folder_template: "{podcast_name}".into(),
-            spotify_no_album_folder_template: "{album_artist}/Unknown Album".into(),
-            spotify_single_disc_file_template: "{track:02d} {title}".into(),
-            spotify_multi_disc_file_template: "{disc}-{track:02d} {title}".into(),
-            spotify_podcast_file_template: "{episode_number} - {title}".into(),
-            spotify_no_album_file_template: "{title}".into(),
-            spotify_playlist_file_template: "Playlists/{playlist_title}/{track:02d} {title}".into(),
-            spotify_date_tag_template: "%Y-%m-%dT%H:%M:%SZ".into(),
-            spotify_truncate: 40,
-            spotify_exclude_tags: String::new(),
-            spotify_log_level: "INFO".into(),
-            spotify_no_exceptions: false,
-            spotify_artist_media_option: "albums".into(),
-            spotify_prefer_video: false,
-            spotify_session_type: "librespot".into(),
-            spotify_dll_path: String::new(),
 
-            spotify_downloader_backend: "native".into(),
             spotify_native_quality: "aac-high".into(),
             spotify_sync_playback_history: false,
             spotify_telemetry_enabled: false,
@@ -581,11 +525,101 @@ impl Settings {
             }
         }
     }
+
+    pub fn reset_keeping_sign_ins(&self) -> Settings {
+        let o = self.clone();
+        Settings {
+            download_location: o.download_location,
+            enabled_services: o.enabled_services,
+            onboarding_completed: o.onboarding_completed,
+            orpheus_custom_modules: o.orpheus_custom_modules,
+
+            use_cookies: o.use_cookies,
+            cookies: o.cookies,
+            cookies_from_browser: o.cookies_from_browser,
+            ytdlp_cookies_path: o.ytdlp_cookies_path,
+            youtube_cookies_path: o.youtube_cookies_path,
+            ytmusic_cookies_path: o.ytmusic_cookies_path,
+            use_authentication: o.use_authentication,
+            username: o.username,
+            password: o.password,
+            po_token: o.po_token,
+            youtube_api_key: o.youtube_api_key,
+
+            spotify_client_id: o.spotify_client_id,
+            spotify_client_secret: o.spotify_client_secret,
+            spotify_cookies_path: o.spotify_cookies_path,
+            spotify_wvd_path: o.spotify_wvd_path,
+
+            qobuz_email_or_userid: o.qobuz_email_or_userid,
+            qobuz_password_or_token: o.qobuz_password_or_token,
+            qobuz_app_id: o.qobuz_app_id,
+            qobuz_app_secret: o.qobuz_app_secret,
+            qobuz_secrets: o.qobuz_secrets,
+
+            tidal_client_id: o.tidal_client_id,
+            tidal_client_secret: o.tidal_client_secret,
+            tidal_user_id: o.tidal_user_id,
+            tidal_country_code: o.tidal_country_code,
+            tidal_access_token: o.tidal_access_token,
+            tidal_refresh_token: o.tidal_refresh_token,
+            tidal_token_expiry: o.tidal_token_expiry,
+            tidal_device_model: o.tidal_device_model,
+            tidal_device_vendor: o.tidal_device_vendor,
+            tidal_device_type: o.tidal_device_type,
+            tidal_os_version: o.tidal_os_version,
+            tidal_screen_width: o.tidal_screen_width,
+            tidal_screen_height: o.tidal_screen_height,
+
+            deezer_arl: o.deezer_arl,
+
+            apple_cookies_path: o.apple_cookies_path,
+            apple_wvd_path: o.apple_wvd_path,
+            apple_wrapper_url: o.apple_wrapper_url,
+            apple_wrapper_decrypt_host: o.apple_wrapper_decrypt_host,
+            apple_wrapper_decrypt_port: o.apple_wrapper_decrypt_port,
+            apple_wrapper_email: o.apple_wrapper_email,
+            apple_wrapper_password: o.apple_wrapper_password,
+
+            ..Settings::default()
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reset_keeps_sign_ins_and_restores_the_rest() {
+        let custom = Settings {
+            theme: "light".into(),
+            max_retries: 42,
+            qobuz_quality: 5,
+            download_location: "/music".into(),
+            enabled_services: vec!["qobuz".into()],
+            onboarding_completed: true,
+            qobuz_password_or_token: "token".into(),
+            spotify_cookies_path: "/c/spotify.txt".into(),
+            tidal_refresh_token: "refresh".into(),
+            deezer_arl: "arl".into(),
+            ..Settings::default()
+        };
+        let reset = custom.reset_keeping_sign_ins();
+        let defaults = Settings::default();
+
+        assert_eq!(reset.theme, defaults.theme);
+        assert_eq!(reset.max_retries, defaults.max_retries);
+        assert_eq!(reset.qobuz_quality, defaults.qobuz_quality);
+
+        assert_eq!(reset.download_location, "/music");
+        assert_eq!(reset.enabled_services, vec!["qobuz".to_string()]);
+        assert!(reset.onboarding_completed);
+        assert_eq!(reset.qobuz_password_or_token, "token");
+        assert_eq!(reset.spotify_cookies_path, "/c/spotify.txt");
+        assert_eq!(reset.tidal_refresh_token, "refresh");
+        assert_eq!(reset.deezer_arl, "arl");
+    }
 
     #[test]
     fn default_values_match_js() {

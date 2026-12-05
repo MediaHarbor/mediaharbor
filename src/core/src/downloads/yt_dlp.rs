@@ -404,6 +404,9 @@ pub fn build_video_args(args: &YtDlpVideoArgs) -> Vec<String> {
     if !args.is_generic && s.youtube_quality > 0 {
         v.push("-S".to_string());
         v.push(format!("res:{},vcodec:h264,acodec:aac", s.youtube_quality));
+    } else if !args.is_generic && cfg!(target_os = "macos") {
+        v.push("-S".to_string());
+        v.push("vcodec:h264,acodec:aac".to_string());
     }
 
     v.push("-P".to_string());
@@ -933,7 +936,8 @@ fn stall_ceiling(base: Duration, aria2c_active: bool, postprocessing: bool) -> D
 /// Warn once via `on_log` when the user requested aria2c but no binary is available
 /// (yt-dlp falls back to its built-in downloader).
 fn warn_aria2c_fallback(use_aria2: bool, active: bool, on_log: &impl Fn(String)) {
-    if use_aria2 && !active {
+    static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if use_aria2 && !active && !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         on_log("aria2c is not installed; falling back to the built-in downloader.".to_string());
     }
 }
@@ -1422,6 +1426,15 @@ mod tests {
         let cli = build_video_args(&args);
         let sort = pair(&cli, "-S").unwrap();
         assert!(sort.contains("res:1080"));
+    }
+
+    #[test]
+    fn best_youtube_video_is_h264_on_macos_only() {
+        let cli = build_video_args(&video_fixture());
+        assert_eq!(
+            pair(&cli, "-S").as_deref() == Some("vcodec:h264,acodec:aac"),
+            cfg!(target_os = "macos")
+        );
     }
 
     #[test]

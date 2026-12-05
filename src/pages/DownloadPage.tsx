@@ -38,16 +38,25 @@ import { useLogStore } from '@/stores/useLogStore';
 import { useNavigate } from 'react-router-dom';
 import { PlatformIcon } from '@/utils/platforms';
 import { cn } from '@/utils/cn';
-import { PLATFORM_COLORS, PLATFORM_LABELS, detectPlatform } from '@/utils/platform-data';
+import {
+  PLATFORM_COLORS,
+  PLATFORM_LABELS,
+  detectPlatform,
+  downloadPlatformFor,
+} from '@/utils/platform-data';
 import { SKIP_AWARE_PLATFORMS } from '@/utils/constants';
 import { qualityLabel, ytMusicSliderQuality } from '@/utils/quality';
 import { useQualityOptions } from '@/hooks/useQualityOptions';
+import { useInstalledOrpheusModules } from '@/hooks/useOrpheusModules';
 import { isBackendAvailable, tauriAPI } from '@/tauri-bridge';
 import { copyText } from '@/utils/clipboard';
 
 export default function DownloadPage() {
   const [url, setUrl] = useState('');
-  const platform = useMemo(() => detectPlatform(url), [url]);
+  const orpheusModules = useInstalledOrpheusModules();
+  const sniffed = useMemo(() => detectPlatform(url), [url]);
+  const platform = useMemo(() => downloadPlatformFor(url, orpheusModules), [url, orpheusModules]);
+  const orpheusFallback = sniffed && sniffed !== platform ? sniffed : null;
   const [quality, setQuality] = useState('');
   const [ytMusicQuality, setYtMusicQuality] = useState(10);
   const [mediaKind, setMediaKind] = useState<'audio' | 'video'>('audio');
@@ -60,7 +69,9 @@ export default function DownloadPage() {
   const navigate = useNavigate();
 
   const { options, defaultQuality } = useQualityOptions(platform);
-  const platformColor = platform && platform !== 'generic' ? PLATFORM_COLORS[platform] : undefined;
+  const shownPlatform = orpheusFallback ?? platform;
+  const platformColor =
+    shownPlatform && shownPlatform !== 'generic' ? PLATFORM_COLORS[shownPlatform] : undefined;
   const supportsKindToggle = platform === 'generic' || platform === 'youtube';
 
   useEffect(() => {
@@ -166,13 +177,21 @@ export default function DownloadPage() {
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
             {platformColor && (
               <span style={{ color: platformColor }} className="flex items-center">
-                <PlatformIcon platform={platform} size={15} />
+                <PlatformIcon platform={shownPlatform ?? platform} size={15} />
               </span>
             )}
             Detected:{' '}
             <span className="font-semibold text-foreground">
-              {PLATFORM_LABELS[platform] ?? platform}
+              {PLATFORM_LABELS[shownPlatform ?? platform] ?? shownPlatform}
             </span>
+            {orpheusFallback && (
+              <span
+                className="rounded-full bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+                title="Its OrpheusDL module isn't installed"
+              >
+                via yt-dlp
+              </span>
+            )}
           </span>
           {supportsKindToggle && (
             <div className="flex rounded-lg bg-muted/40 p-0.5">

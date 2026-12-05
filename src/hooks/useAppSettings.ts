@@ -21,7 +21,6 @@ export function useAppSettings() {
 export function useQualityContext() {
   const { data } = useAppSettings();
   return {
-    spotifyBackend: data?.spotify_downloader_backend || 'native',
     appleBackend: data?.apple_downloader_backend || 'native',
     appleWrapper: !!data?.apple_use_wrapper,
   };

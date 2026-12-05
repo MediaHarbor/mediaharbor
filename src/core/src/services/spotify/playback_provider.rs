@@ -1,4 +1,4 @@
-use crate::{extract_spotify_id, venv_manager};
+use crate::extract_spotify_id;
 use async_trait::async_trait;
 
 use crate::defaults::Settings;
@@ -36,18 +36,11 @@ impl PlaybackProvider for SpotifyPlayback {
                 "Spotify streaming requires login. Configure cookies in Settings.".into(),
             ));
         }
-        let venv_py = if venv_manager::is_venv_ready() {
-            Some(venv_manager::get_venv_python())
-        } else {
-            None
-        };
         let is_episode = req.url.contains("/episode/") || req.url.contains(":episode:");
         let (data, content_type) = if is_episode {
             librespot.get_podcast_episode_stream(&track_id).await?
         } else {
-            librespot
-                .get_track_stream(&track_id, venv_py.as_deref())
-                .await?
+            librespot.get_track_stream(&track_id).await?
         };
         drop(librespot);
 

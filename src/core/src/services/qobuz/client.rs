@@ -22,6 +22,7 @@ use reqwest::header::HeaderMap;
 const BASE_URL: &str = "https://www.qobuz.com/api.json/0.2";
 
 use crate::services::qobuz::app_credentials;
+use crate::services::qobuz::paging::{all_track_items, TRACK_PAGE};
 use qobuz_settings_to_format_id as quality_to_format_id;
 
 /// Tiers to try, best first, never above what was asked for.
@@ -181,17 +182,21 @@ impl QobuzClient {
     }
 
     pub async fn get_album_tracks(&self, album_id: &str) -> MhResult<AlbumInfo> {
-        let json = self
-            .api_get(
+        let album_page = |offset: usize| async move {
+            let offset = offset.to_string();
+            self.api_get(
                 "album/get",
-                &[("album_id", album_id), ("app_id", self.app_id.as_str())],
+                &[
+                    ("album_id", album_id),
+                    ("limit", TRACK_PAGE),
+                    ("offset", &offset),
+                    ("app_id", self.app_id.as_str()),
+                ],
             )
-            .await?;
-
-        let items = json["tracks"]["items"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
+            .await
+        };
+        let json = album_page(0).await?;
+        let items = all_track_items(&json, album_page).await?;
         let rows = crate::services::common::pipeline::release_rows(
             &items,
             "/performer/name",
@@ -220,18 +225,23 @@ impl QobuzClient {
     }
 
     pub async fn get_playlist_tracks(&self, playlist_id: &str) -> MhResult<PlaylistInfo> {
-        let json = self
-            .api_get(
+        let playlist_page = |offset: usize| async move {
+            let offset = offset.to_string();
+            self.api_get(
                 "playlist/get",
                 &[
                     ("playlist_id", playlist_id),
                     ("extra", "tracks"),
+                    ("limit", TRACK_PAGE),
+                    ("offset", &offset),
                     ("app_id", self.app_id.as_str()),
                 ],
             )
-            .await?;
-
-        let rows = playlist_rows(&json["tracks"]["items"], "/performer/name");
+            .await
+        };
+        let json = playlist_page(0).await?;
+        let items = all_track_items(&json, playlist_page).await?;
+        let rows = playlist_rows(&Value::Array(items), "/performer/name");
 
         Ok(PlaylistInfo {
             tracks: rows,

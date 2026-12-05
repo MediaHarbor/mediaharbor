@@ -493,18 +493,30 @@ impl DeezerClient {
         crate::services::common::http::read_json("Deezer", resp).await
     }
 
+    async fn public_list(&self, first_url: String) -> MhResult<Vec<Value>> {
+        let mut items = Vec::new();
+        let mut url = Some(first_url);
+        for _ in 0..50 {
+            let Some(u) = url.take() else { break };
+            let resp = self.client.get(&u).send().await?;
+            let page: Value = crate::services::common::http::read_json("Deezer", resp).await?;
+            if let Some(msg) = page.pointer("/error/message").and_then(Value::as_str) {
+                return Err(MhError::Other(format!("Deezer: {msg}")));
+            }
+            items.extend(page["data"].as_array().cloned().unwrap_or_default());
+            url = page["next"].as_str().map(str::to_string);
+        }
+        Ok(items)
+    }
+
     pub async fn get_album_tracks(&self, album_id: &str) -> MhResult<AlbumInfo> {
         let album = self.get_public_album(album_id).await?;
-        let tracks_resp = self
-            .client
-            .get(format!(
+        let items = self
+            .public_list(format!(
                 "{}/album/{}/tracks?limit=500",
                 PUBLIC_API, album_id
             ))
-            .send()
             .await?;
-        let tracks: Value = tracks_resp.json().await?;
-        let items = tracks["data"].as_array().cloned().unwrap_or_default();
         let rows = crate::services::common::pipeline::release_rows(
             &items,
             "/artist/name",
@@ -545,7 +557,13 @@ impl DeezerClient {
 
     pub async fn get_playlist_tracks(&self, playlist_id: &str) -> MhResult<PlaylistInfo> {
         let meta = self.get_public_playlist(playlist_id).await?;
-        let rows = playlist_rows(&meta["tracks"]["data"], "/artist/name");
+        let items = self
+            .public_list(format!(
+                "{}/playlist/{}/tracks?limit=1000",
+                PUBLIC_API, playlist_id
+            ))
+            .await?;
+        let rows = playlist_rows(&Value::Array(items), "/artist/name");
         Ok(PlaylistInfo {
             tracks: rows,
             title: meta["title"]
@@ -557,30 +575,17 @@ impl DeezerClient {
     }
 
     pub async fn get_artist_albums(&self, artist_id: &str) -> MhResult<Vec<String>> {
-        let resp = self
-            .client
-            .get(format!(
+        let albums = self
+            .public_list(format!(
                 "{}/artist/{}/albums?limit=500",
                 PUBLIC_API, artist_id
             ))
-            .send()
-            .await?;
-        if !resp.status().is_success() {
-            return Err(MhError::NotFound(format!(
-                "Deezer: artist {} not found",
-                artist_id
-            )));
-        }
-        let json: Value = resp.json().await?;
-        let ids = json["data"]
-            .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|a| a["id"].as_u64().map(|id| id.to_string()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        Ok(ids)
+            .await
+            .map_err(|_| MhError::NotFound(format!("Deezer: artist {} not found", artist_id)))?;
+        Ok(albums
+            .iter()
+            .filter_map(|a| a["id"].as_u64().map(|id| id.to_string()))
+            .collect())
     }
 
     pub fn get_label_albums(&self, _label_id: &str) -> MhResult<Vec<String>> {

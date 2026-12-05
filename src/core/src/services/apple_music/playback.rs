@@ -2980,16 +2980,7 @@ async fn get_widevine_key(
     media_user_token: &str,
 ) -> MhResult<String> {
     let _ = cookies_path;
-    match get_widevine_key_native(pssh, wvd_path, song_id, dev_token, media_user_token).await {
-        Ok(k) => {
-            let _ = std::fs::write("/tmp/mh_cdm_debug.txt", "native OK\n");
-            Ok(k)
-        }
-        Err(e) => {
-            let _ = std::fs::write("/tmp/mh_cdm_debug.txt", format!("native FAILED:\n{e}\n"));
-            Err(e)
-        }
-    }
+    get_widevine_key_native(pssh, wvd_path, song_id, dev_token, media_user_token).await
 }
 
 async fn post_webplayback_license(

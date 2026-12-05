@@ -1,5 +1,5 @@
 pkgname=mediaharbor
-pkgver=3.0.0
+pkgver=3.1.0
 pkgrel=1
 pkgdesc="MediaHarbor is all-in-one music streaming and downloading application built with Tauri and React."
 arch=('x86_64' 'aarch64')
@@ -19,7 +19,7 @@ depends=(
 )
 
 optdepends=(
-  'python-pipx: install gamdl/votify (pipx install gamdl; pipx install "votify[librespot]")'
+  'python-pipx: install gamdl (pipx install gamdl)'
 )
 
 makedepends=(

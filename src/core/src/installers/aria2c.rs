@@ -53,6 +53,13 @@ pub(crate) const SPEC: BinarySpec = BinarySpec {
             archive: ArchiveKind::Zip,
             binary_names: &["aria2c.exe"],
         },
+        Target {
+            os: "windows",
+            arch: "aarch64",
+            urls: &["https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip"],
+            archive: ArchiveKind::Zip,
+            binary_names: &["aria2c.exe"],
+        },
     ],
     min_bytes: 500_000,
     sandbox: SandboxPolicy::Attempt,

@@ -1,6 +1,5 @@
-//! The line dialect the managed Python downloaders print.
+//! The line dialect gamdl prints.
 //!
-//! gamdl and votify are by the same author and share an output vocabulary — the same
 //! `[Track n/N]` headers, `Downloading "…"` / `Skipping "…": reason` lines and
 //! `[download] NN%` bars. Folding one line at a time into [`BatchState`] keeps the
 //! parsing synchronous and testable; [`super::driver`] owns the process and the clock.
@@ -28,8 +27,7 @@ const TAIL_LINES: usize = 5;
 static PROGRESS_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[download\]\s+(\d+(?:\.\d+)?)%").unwrap());
 
-/// Both spellings of the same "item n of N" header: gamdl counts tracks, votify counts
-/// the URLs it was handed.
+/// Both spellings of the "item n of N" header: tracks, or the URLs the tool was handed.
 static ITEM_COUNT_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[(?:Track|URL)\s+(\d+)/(\d+)\]").unwrap());
 
@@ -45,9 +43,6 @@ static SKIPPING_RE: LazyLock<Regex> =
 static FINISHED_ERRORS_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"Finished with (\d+) error").unwrap());
 
-static OAUTH_URL_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"https://accounts\.spotify\.com/authorize[^\s]+").unwrap());
-
 static DOES_NOT_EXIST_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"does not exist").unwrap());
 
@@ -55,7 +50,6 @@ static DOES_NOT_EXIST_RE: LazyLock<Regex> =
 pub enum InteractivePromptType {
     CookiesDialog,
     WvdDialog,
-    OAuthUrl(String),
     InteractiveSelection(String),
 }
 
@@ -69,13 +63,6 @@ pub fn detect_interactive_prompt(line: &str) -> Option<InteractivePromptType> {
         } else {
             return Some(InteractivePromptType::WvdDialog);
         }
-    }
-
-    if line.contains("Click on the following link to login:") {
-        return None; // The URL will be on a following line
-    }
-    if let Some(caps) = OAUTH_URL_RE.captures(line) {
-        return Some(InteractivePromptType::OAuthUrl(caps[0].to_string()));
     }
 
     if line.contains("Select which") && (line.contains("to download") || line.contains("codec")) {
@@ -181,10 +168,6 @@ impl BatchState {
                 InteractivePromptType::WvdDialog => LineEffect::Fatal(MhError::Auth(
                     "The Widevine device (.wvd) file is missing or invalid. Add it in Settings and try again.".into(),
                 )),
-                // The login URL is already in the log the user can read; there is no
-                // stdin to answer it on, so the run continues and either succeeds from
-                // a cached token or fails on its own.
-                InteractivePromptType::OAuthUrl(_) => LineEffect::None,
             };
         }
 
@@ -337,13 +320,6 @@ mod tests {
         let line = "WVD file does not exist, press enter to continue";
         let result = detect_interactive_prompt(line);
         assert!(matches!(result, Some(InteractivePromptType::WvdDialog)));
-    }
-
-    #[test]
-    fn detect_oauth_url() {
-        let line = "https://accounts.spotify.com/authorize?client_id=abc&response_type=code";
-        let result = detect_interactive_prompt(line);
-        assert!(matches!(result, Some(InteractivePromptType::OAuthUrl(_))));
     }
 
     #[test]

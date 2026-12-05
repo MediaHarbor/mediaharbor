@@ -28,38 +28,21 @@ export const TIDAL_DEVICE_TYPE_OPTS = [
   ['tablet', 'tablet'],
 ] as const;
 
-export const SPOTIFY_SESSION_TYPE_OPTS = [
-  ['librespot', 'Librespot'],
-  ['desktop', 'Desktop'],
-  ['web', 'Web'],
+export const YTDLP_CHANNEL_OPTS = [
+  ['stable', 'Stable'],
+  ['nightly', 'Nightly'],
 ] as const;
 
 export const SPOTIFY_AUDIO_DOWNLOAD_MODE_OPTS = [
-  ['ytdlp', 'yt-dlp'],
-  ['aria2c', 'aria2c'],
-  ['curl', 'curl'],
   ['ytdlp', 'Buffered'],
   ['ffmpeg', 'Stream'],
 ] as const;
 
-export const SPOTIFY_AUDIO_REMUX_MODE_OPTS = [
-  ['ffmpeg', 'FFmpeg'],
-  ['mp4box', 'MP4Box'],
-  ['mp4decrypt', 'mp4decrypt'],
-] as const;
-
 export const SPOTIFY_COVER_SIZE_OPTS = [
-  ['large', 'Large'],
-  ['extra-large', 'Extra Large'],
-  ['medium', 'Medium'],
-  ['small', 'Small'],
-] as const;
-
-export const SPOTIFY_LOG_LEVEL_OPTS = [
-  ['DEBUG', 'DEBUG'],
-  ['INFO', 'INFO'],
-  ['WARNING', 'WARNING'],
-  ['ERROR', 'ERROR'],
+  ['small', 'Small (64 px)'],
+  ['medium', 'Medium (300 px)'],
+  ['large', 'Large (640 px)'],
+  ['extra-large', 'Extra large (original)'],
 ] as const;
 
 export const APPLE_DOWNLOAD_MODE_OPTS = [

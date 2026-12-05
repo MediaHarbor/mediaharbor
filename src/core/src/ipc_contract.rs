@@ -182,6 +182,16 @@ pub struct SpotifyOAuthLoginResponse {
 pub type SpotifyOAuthLogoutResponse = SuccessResponse;
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct InspectSpotifyCookiesRequest {
+    pub path: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct InspectSpotifyCookiesResponse {
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SpotifyOAuthStatusResponse {
     pub logged_in: bool,
     pub profile: Option<serde_json::Value>,

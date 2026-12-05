@@ -141,22 +141,31 @@ impl AppleMusicLibrary {
     where
         F: Fn(&Value) -> Option<T> + Send + Sync,
     {
-        let limit = page.limit.min(100).to_string();
-        let offset = page.offset.to_string();
-        let body = self
-            .get(
-                &format!("{AMP_API}/v1/me/library/{segment}"),
-                &[
-                    ("limit", &limit),
-                    ("offset", &offset),
-                    ("include", include),
-                    ("platform", "web"),
-                    ("l", &self.locale),
-                ],
-            )
-            .await?;
-        let items: Vec<T> = data_array(&body).iter().filter_map(mapper).collect();
-        Ok(ServiceLibraryPage::of(items, meta_total(&body)))
+        let url = format!("{AMP_API}/v1/me/library/{segment}");
+        let mut items = Vec::new();
+        let mut total = None;
+        for (offset, limit) in page.sub_pages(100) {
+            let (limit_s, offset_s) = (limit.to_string(), offset.to_string());
+            let body = self
+                .get(
+                    &url,
+                    &[
+                        ("limit", &limit_s),
+                        ("offset", &offset_s),
+                        ("include", include),
+                        ("platform", "web"),
+                        ("l", &self.locale),
+                    ],
+                )
+                .await?;
+            let raw = data_array(&body);
+            total = meta_total(&body).or(total);
+            items.extend(raw.iter().filter_map(&mapper));
+            if raw.len() < limit as usize {
+                break;
+            }
+        }
+        Ok(ServiceLibraryPage::of(items, total))
     }
 
     /// `GET /v1/me/library/{what}` → its `data` array, empty on any failure —

@@ -1053,10 +1053,23 @@ impl TidalLibrary {
     where
         F: Fn(&Value) -> Option<T> + Send + Sync,
     {
-        let qs = Self::page_qs(page);
-        let qs: Vec<(&str, &str)> = qs.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        let body = self.get(&self.favorites_url(kind), &qs).await?;
-        Ok(map_items(&body, mapper))
+        let url = self.favorites_url(kind);
+        let mut items = Vec::new();
+        let mut total = None;
+        for (offset, limit) in page.sub_pages(100) {
+            let (limit_s, offset_s) = (limit.to_string(), offset.to_string());
+            let body = self
+                .get(&url, &[("limit", &limit_s), ("offset", &offset_s)])
+                .await?;
+            let raw = body["items"].as_array().map_or(0, Vec::len);
+            let part = map_items(&body, &mapper);
+            total = part.total.or(total);
+            items.extend(part.items);
+            if raw < limit as usize {
+                break;
+            }
+        }
+        Ok(ServiceLibraryPage::of(items, total))
     }
 
     fn playlists_url(&self) -> String {

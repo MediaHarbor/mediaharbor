@@ -132,6 +132,7 @@ macro_rules! tauri_delegates {
 
 tauri_delegates! {
     infallible get_settings -> ipc_contract::GetSettingsResponse;
+    reset_settings -> ipc_contract::GetSettingsResponse;
     infallible set_settings(ipc_contract::SetSettingsRequest) -> ipc_contract::SetSettingsResponse;
     play_media(ipc_contract::PlayMediaRequest) -> ipc_contract::PlayMediaResponse;
     infallible pause_media -> ipc_contract::PauseMediaResponse;
@@ -146,6 +147,7 @@ tauri_delegates! {
     player_set_spectrum_enabled(ipc_contract::PlayerSpectrumRequest) -> ();
     player_list_devices -> ipc_contract::PlayerDevicesResponse;
     spotify_oauth_login -> ipc_contract::SpotifyOAuthLoginResponse;
+    infallible inspect_spotify_cookies(ipc_contract::InspectSpotifyCookiesRequest) -> ipc_contract::InspectSpotifyCookiesResponse;
     infallible spotify_oauth_logout -> ipc_contract::SpotifyOAuthLogoutResponse;
     infallible spotify_oauth_status -> ipc_contract::SpotifyOAuthStatusResponse;
     infallible spotify_get_token -> ipc_contract::SpotifyGetTokenResponse;
@@ -892,6 +894,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            reset_settings,
             set_settings,
             dialog_open_folder,
             dialog_open_file,
@@ -912,6 +915,7 @@ fn main() {
             media_controls::media_set_metadata,
             media_controls::media_set_playback,
             spotify_oauth_login,
+            inspect_spotify_cookies,
             spotify_oauth_logout,
             spotify_oauth_status,
             spotify_get_token,

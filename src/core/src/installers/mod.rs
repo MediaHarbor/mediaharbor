@@ -1,5 +1,4 @@
 pub mod aria2c;
-pub mod bento4;
 pub mod deno;
 pub mod ffmpeg;
 pub mod nm3u8dlre;
@@ -70,7 +69,10 @@ pub(crate) fn extract_zip_single_binary(
         let mut entry = archive
             .by_index(i)
             .map_err(|e| MhError::Other(format!("zip entry: {}", e)))?;
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .map_err(|e| MhError::Other(format!("zip entry name: {}", e)))?
+            .to_string();
         let file_name = Path::new(&name)
             .file_name()
             .unwrap_or_default()
@@ -243,6 +245,10 @@ impl BinarySpec {
         self.targets
             .iter()
             .find(|t| t.os == std::env::consts::OS && t.arch == std::env::consts::ARCH)
+    }
+
+    pub(crate) fn has_build(&self) -> bool {
+        self.target().is_some()
     }
 }
 

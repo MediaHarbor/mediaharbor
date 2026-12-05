@@ -16,6 +16,8 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { logError, logWarning, logInfo } from '@/utils/logger';
 import { tauriAPI, type UpdateChannel, type UpdateStatus } from '@/tauri-bridge';
+import { queryClient } from '@/lib/queryClient';
+import { orpheusKeys } from '@/hooks/useOrpheusModules';
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
@@ -268,14 +270,6 @@ const OPTIONAL_DEPS = [
     installable: true,
   },
   {
-    id: 'spotify',
-    label: 'Spotify',
-    desc: 'votify — Spotify downloader',
-    pipName: 'votify',
-    parent: null,
-    installable: true,
-  },
-  {
     id: 'deno',
     label: 'Deno',
     desc: 'JavaScript runtime — YouTube signature solving',
@@ -290,20 +284,12 @@ const OPTIONAL_DEPS = [
     pipName: null,
     parent: null,
     installable: true,
+    selfInstall: 'brew install aria2',
   },
   {
     id: 'nm3u8dlre',
     label: 'N_m3u8DL-RE',
     desc: 'Faster HLS downloader for Apple Music (gamdl)',
-    pipName: null,
-    parent: null,
-    installable: true,
-    pinned: true,
-  },
-  {
-    id: 'bento4',
-    label: 'Bento4',
-    desc: 'mp4decrypt — only for the votify backend with remux mode "mp4decrypt"',
     pipName: null,
     parent: null,
     installable: true,
@@ -420,9 +406,12 @@ function SystemDepsSection() {
     const progress = installProgress[dep.id] ?? 0;
     const statusTxt = installStatusText[dep.id] ?? '';
     const ver = versions[dep.id];
+    const noBuild = !installed && depStatus[`${dep.id}_has_build`] === false;
+    const selfInstall = (dep as { selfInstall?: string }).selfInstall;
 
     let btnLabel: React.ReactNode;
     if (!dep.installable) btnLabel = 'Built-in';
+    else if (noBuild) btnLabel = 'Install';
     else if (installing === dep.id)
       btnLabel = (
         <>
@@ -454,14 +443,27 @@ function SystemDepsSection() {
             <p className="text-sm font-medium">{dep.label}</p>
             {ver && <span className="text-[11px] font-mono text-muted-foreground">{ver}</span>}
           </div>
-          <p className="text-xs text-muted-foreground">{dep.desc}</p>
+          <p className="text-xs text-muted-foreground">
+            {noBuild ? (
+              <>
+                Not available for this system — install it yourself
+                {selfInstall && (
+                  <>
+                    : <code className="font-mono text-[11px]">{selfInstall}</code>
+                  </>
+                )}
+              </>
+            ) : (
+              dep.desc
+            )}
+          </p>
           {inst === 'installing' && <InstallProgress percent={progress} text={statusTxt} />}
         </div>
         <Button
           size="sm"
-          variant={installed && inst !== 'error' ? 'outline' : 'default'}
+          variant={(installed && inst !== 'error') || noBuild ? 'outline' : 'default'}
           onClick={() => handleInstall(dep.id, !!installed)}
-          disabled={!!installing || !dep.installable}
+          disabled={!!installing || !dep.installable || noBuild}
           className="shrink-0"
         >
           {btnLabel}
@@ -527,6 +529,7 @@ function OrpheusDLSection() {
       ]);
       setOrpheusInstalled(deps.orpheus_installed);
       setModules(deps.modules);
+      queryClient.setQueryData(orpheusKeys.status, deps);
       const mods = (settings?.orpheus_dl_enabled_modules ?? 'tidal,qobuz,deezer')
         .split(',')
         .map((m: string) => m.trim())

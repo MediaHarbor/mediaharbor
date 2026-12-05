@@ -11,5 +11,4 @@ pub mod search;
 pub mod session;
 pub mod telemetry;
 pub mod totp_secrets;
-pub mod votify;
 pub mod web_player;

@@ -803,12 +803,15 @@ impl BackendState {
                 },
                 mime_type,
             );
-            return Ok(ipc_contract::PlayMediaResponse::new(
-                stream_url,
-                "local",
-                if is_video { "video" } else { "audio" },
-                false,
-            ));
+            return Ok(if is_video {
+                ipc_contract::PlayMediaResponse::video_with_audio(
+                    stream_url.clone(),
+                    stream_url,
+                    "local",
+                )
+            } else {
+                ipc_contract::PlayMediaResponse::audio(stream_url, "local")
+            });
         }
 
         Ok(ipc_contract::PlayMediaResponse {
@@ -1437,6 +1440,21 @@ impl BackendState {
         }
     }
 
+    pub async fn reset_settings(&self) -> MhResult<ipc_contract::GetSettingsResponse> {
+        let path = settings::settings_file_path(&self.user_data);
+        tokio::fs::copy(&path, path.with_extension("before-reset.json")).await?;
+        let fresh = self.settings.read().await.reset_keeping_sign_ins();
+        let resp = self
+            .set_settings(ipc_contract::SetSettingsRequest {
+                settings: fresh.clone(),
+            })
+            .await;
+        if !resp.success {
+            return Err(MhError::Other(resp.error.unwrap_or_default()));
+        }
+        Ok(ipc_contract::GetSettingsResponse { settings: fresh })
+    }
+
     pub async fn set_settings(
         &self,
         req: ipc_contract::SetSettingsRequest,
@@ -1448,16 +1466,19 @@ impl BackendState {
             };
         }
 
-        let cookie_changed = {
+        let (cookie_changed, spotify_cookies_changed) = {
             let old = self.settings.read().await;
             if old.qobuz_email_or_userid != req.settings.qobuz_email_or_userid
                 || old.qobuz_password_or_token != req.settings.qobuz_password_or_token
             {
                 *self.qobuz_client_cache.write().await = None;
             }
-            old.cookies != req.settings.cookies
-                || old.use_cookies != req.settings.use_cookies
-                || old.cookies_from_browser != req.settings.cookies_from_browser
+            (
+                old.cookies != req.settings.cookies
+                    || old.use_cookies != req.settings.use_cookies
+                    || old.cookies_from_browser != req.settings.cookies_from_browser,
+                old.spotify_cookies_path != req.settings.spotify_cookies_path,
+            )
         };
 
         {
@@ -1479,10 +1500,31 @@ impl BackendState {
             } else {
                 Some(req.settings.spotify_wvd_path.clone())
             };
-            if !req.settings.spotify_cookies_path.is_empty() {
+            if spotify_cookies_changed && !req.settings.spotify_cookies_path.is_empty() {
                 let path = PathBuf::from(&req.settings.spotify_cookies_path);
-                let _ = svc.login_from_cookies(&path).await;
+                if let Err(e) = svc.login_from_cookies(&path).await {
+                    self.emitter.emit_log(&ipc_contract::BackendLogEvent::error(
+                        "spotify",
+                        "Spotify",
+                        format!("Spotify cookie login failed: {e}"),
+                    ));
+                }
             }
+        }
+
+        if spotify_cookies_changed {
+            let health = self.credentials_health.clone();
+            let settings_arc = self.settings.clone();
+            let librespot = self.librespot.clone();
+            tokio::spawn(async move {
+                health
+                    .recheck(
+                        crate::services::common::library::ServicePlatform::Spotify,
+                        &settings_arc,
+                        Some(&librespot),
+                    )
+                    .await;
+            });
         }
 
         if cookie_changed {
@@ -1570,8 +1612,37 @@ impl BackendState {
             let s = self.settings.read().await;
             PathBuf::from(&s.spotify_cookies_path)
         };
-        let profile = svc.login_from_cookies(&cookies_path).await?;
+        let profile = svc
+            .login_from_cookies(&cookies_path)
+            .await
+            .inspect_err(|e| {
+                self.emitter.emit_log(&ipc_contract::BackendLogEvent::error(
+                    "spotify",
+                    "Spotify",
+                    format!("Spotify login failed: {e}"),
+                ));
+            })?;
         Ok(ipc_contract::SpotifyOAuthLoginResponse { profile })
+    }
+
+    pub async fn inspect_spotify_cookies(
+        &self,
+        req: ipc_contract::InspectSpotifyCookiesRequest,
+    ) -> ipc_contract::InspectSpotifyCookiesResponse {
+        use crate::auth::netscape;
+        let problem = match netscape::parse_all(std::path::Path::new(req.path.trim())) {
+            Err(e) => Some(e.to_string()),
+            Ok(rows) => match netscape::find(&rows, "sp_dc", Some("spotify.com")) {
+                None => Some(services::spotify::session::missing_sp_dc_message(&rows)),
+                Some(r) if r.expires > 0 && r.expires < chrono::Utc::now().timestamp() => Some(
+                    "The sp_dc cookie in this file has expired. Log in at open.spotify.com \
+                     and export the cookies again."
+                        .into(),
+                ),
+                Some(_) => None,
+            },
+        };
+        ipc_contract::InspectSpotifyCookiesResponse { problem }
     }
 
     pub async fn spotify_oauth_logout(&self) -> ipc_contract::SpotifyOAuthLogoutResponse {
@@ -1598,10 +1669,6 @@ impl BackendState {
     }
 
     pub async fn clear_spotify_credentials(&self) -> MhResult<()> {
-        let config_path = settings::spotify_config_path(&self.user_data);
-        if config_path.exists() {
-            tokio::fs::remove_file(&config_path).await?;
-        }
         {
             let mut svc = self.librespot.write().await;
             svc.logout();
@@ -2427,9 +2494,9 @@ impl BackendState {
         for dep in PIP_DEPS {
             deps.insert(dep.status_key.to_string(), pip_dep_present(dep, &venv_pkgs));
         }
-        deps.insert("bento4".to_string(), installers::bento4::detect().is_some());
         for spec in installers::MANAGED_BINARIES {
             deps.insert(spec.id.to_string(), (spec.detect)().is_some());
+            deps.insert(format!("{}_has_build", spec.id), spec.has_build());
         }
         deps.insert("is_sandboxed".to_string(), crate::sandbox::is_sandboxed());
         deps
@@ -2544,13 +2611,6 @@ impl BackendState {
                 )
                 .await
             }
-            "bento4" | "mp4decrypt" => {
-                installers::bento4::download_and_install_bento4(
-                    |pct, msg| make_progress(pct, msg),
-                    force,
-                )
-                .await
-            }
             id if PIP_DEPS.iter().any(|d| d.aliases.contains(&id)) => {
                 let dep = PIP_DEPS
                     .iter()
@@ -2581,6 +2641,13 @@ impl BackendState {
                         make_progress(50, &format!("Installing {}...", dep.label));
                         let mut c = tokio::process::Command::new(venv_manager::get_venv_python());
                         c.args(["-m", "pip", "install", "--upgrade"]);
+                        if dep.status_key == "ytdlp" {
+                            if self.settings.read().await.ytdlp_channel == "nightly" {
+                                c.arg("--pre");
+                            } else if force {
+                                c.arg("--force-reinstall");
+                            }
+                        }
                         c.args(dep.packages);
                         c.envs(venv_manager::python_env());
                         subprocess::apply_no_window(&mut c);
@@ -2733,11 +2800,7 @@ impl BackendState {
             versions.insert("python".to_string(), v);
         }
 
-        let pip_deps = [
-            ("ytdlp", "yt-dlp"),
-            ("apple", "gamdl"),
-            ("spotify", "votify"),
-        ];
+        let pip_deps = [("ytdlp", "yt-dlp"), ("apple", "gamdl")];
         let mut venv_versions: std::collections::HashMap<&str, String> =
             std::collections::HashMap::new();
         if venv_manager::is_venv_ready() {
@@ -2876,15 +2939,6 @@ const PIP_DEPS: &[PipDep] = &[
         path_binary: "gamdl",
         skip_install_if_on_path: false,
     },
-    PipDep {
-        aliases: &["spotify", "votify"],
-        status_key: "spotify",
-        label: "votify",
-        packages: &["votify[librespot]", "pywidevine", "certifi"],
-        installed_when: &["votify", "librespot"],
-        path_binary: "votify",
-        skip_install_if_on_path: false,
-    },
 ];
 
 /// `pip list` for the managed venv, or an empty string when there is no venv or
@@ -3006,7 +3060,7 @@ mod version_probe_tests {
                 "ffmpeg version n9.0 Copyright (c) 2000-2026 the FFmpeg developers",
                 "9.0",
             ),
-            ("votify, version 1.9.9", "1.9.9"),
+            ("gamdl, version 2.5.1", "2.5.1"),
             ("2026.07.04", "2026.07.04"),
             ("N_m3u8DL-RE 0.6.0-beta", "0.6.0-beta"),
         ];
@@ -3042,16 +3096,15 @@ mod dep_probe_tests {
 Package            Version
 ------------------ -----------
 certifi            2026.7.22
-librespot          0.0.1
-votify             1.9.9
+gamdl              2.5.1
 yt-dlp             2026.8.19
 ";
 
     #[test]
     fn matches_a_package_by_exact_name() {
         assert!(pip_list_has(PIP_LIST, "yt-dlp"));
-        assert!(pip_list_has(PIP_LIST, "votify"));
-        assert!(!pip_list_has(PIP_LIST, "gamdl"));
+        assert!(pip_list_has(PIP_LIST, "gamdl"));
+        assert!(!pip_list_has(PIP_LIST, "streamrip"));
     }
 
     /// The loose `contains` this replaced reported yt-dlp as installed here.

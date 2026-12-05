@@ -1,4 +1,4 @@
-//! Driving the managed Python downloaders (gamdl, votify) as subprocesses.
+//! Driving the managed Python downloader (gamdl) as a subprocess.
 //!
 //! Everything service-specific — which binary, which config file, which flags — is
 //! supplied by a [`CliTool`] impl living in that service's own directory. What is left

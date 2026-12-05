@@ -280,6 +280,23 @@ async fn check_spotify(
     if !path.exists() {
         return CredentialStatus::NotConfigured;
     }
+    let unknown = |error: String| CredentialStatus::Unknown {
+        last_check: chrono::Utc::now().timestamp(),
+        error,
+    };
+    let rows = match netscape::parse_all(&path) {
+        Ok(rows) => rows,
+        Err(e) => return unknown(e.to_string()),
+    };
+    let Some(sp_dc) = netscape::find(&rows, "sp_dc", Some("spotify.com")) else {
+        return unknown(crate::services::spotify::session::missing_sp_dc_message(
+            &rows,
+        ));
+    };
+    let date_status = CredentialStatus::from_expiry((sp_dc.expires > 0).then_some(sp_dc.expires));
+    if matches!(date_status, CredentialStatus::Expired { .. }) {
+        return date_status;
+    }
     let Some(librespot) = librespot else {
         return CredentialStatus::Ok { expires_at: None };
     };

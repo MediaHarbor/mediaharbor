@@ -8,6 +8,7 @@ use crate::media::library::{
     LibraryAlbumDetail, LibraryAlbumDto, LibraryArtistDetail, LibraryArtistDto,
     LibraryPlaylistDetail, LibraryPlaylistDto, LibraryTrackDto,
 };
+use crate::services::qobuz::paging::{all_track_items, TRACK_PAGE};
 
 use crate::services::common::library::{
     any_at, cover_id, f64_at, i64_at, id_at, nonempty_at, str_at, string_at, u32_at, year4_at,
@@ -117,6 +118,20 @@ impl QobuzLibrary {
             .await
             .map_err(MhError::Network)?;
         crate::services::common::http::read_json(&format!("Qobuz {endpoint}"), resp).await
+    }
+
+    async fn playlist_page(&self, id: &str, offset: usize) -> MhResult<Value> {
+        let offset = offset.to_string();
+        self.get(
+            "playlist/get",
+            &[
+                ("playlist_id", id),
+                ("extra", "tracks"),
+                ("limit", TRACK_PAGE),
+                ("offset", &offset),
+            ],
+        )
+        .await
     }
 
     async fn discover_index(&self) -> MhResult<RecommendationsPage> {
@@ -556,14 +571,24 @@ impl ServiceLibrary for QobuzLibrary {
     }
 
     async fn album_detail(&self, id: &str) -> MhResult<LibraryAlbumDetail> {
-        let body = self
-            .get("album/get", &[("album_id", id), ("extra", "track_ids")])
-            .await?;
+        let album_page = |offset: usize| async move {
+            let offset = offset.to_string();
+            self.get(
+                "album/get",
+                &[
+                    ("album_id", id),
+                    ("extra", "track_ids"),
+                    ("limit", TRACK_PAGE),
+                    ("offset", &offset),
+                ],
+            )
+            .await
+        };
+        let body = album_page(0).await?;
         let album =
             map_album(&body).ok_or_else(|| MhError::NotFound(format!("Qobuz album {id}")))?;
-        let tracks: Vec<LibraryTrackDto> = body.pointer("/tracks/items")
-            .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().filter_map(|t| {
+        let items = all_track_items(&body, album_page).await?;
+        let tracks: Vec<LibraryTrackDto> = items.iter().filter_map(|t| {
                 if t.get("album").is_some() {
                     return map_track(t);
                 }
@@ -577,8 +602,7 @@ impl ServiceLibrary for QobuzLibrary {
                     }));
                 }
                 map_track(&t)
-            }).collect())
-            .unwrap_or_default();
+            }).collect();
         Ok(LibraryAlbumDetail { album, tracks })
     }
 
@@ -644,57 +668,14 @@ impl ServiceLibrary for QobuzLibrary {
     }
 
     async fn playlist_detail(&self, id: &str) -> MhResult<LibraryPlaylistDetail> {
-        const PAGE: &str = "500";
-        let rows_of = |b: &Value| -> Vec<LibraryTrackDto> {
-            b.pointer("/tracks/items")
-                .and_then(|v| v.as_array())
-                .map(|arr| arr.iter().filter_map(map_track).collect())
-                .unwrap_or_default()
-        };
-        let body = self
-            .get(
-                "playlist/get",
-                &[
-                    ("playlist_id", id),
-                    ("extra", "tracks"),
-                    ("limit", PAGE),
-                    ("offset", "0"),
-                ],
-            )
-            .await?;
+        let body = self.playlist_page(id, 0).await?;
         let playlist =
             map_playlist(&body).ok_or_else(|| MhError::NotFound(format!("Qobuz playlist {id}")))?;
-        let total = body
-            .pointer("/tracks/total")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0) as usize;
-        let mut tracks = rows_of(&body);
-        let mut offset = tracks.len();
-        let mut guard = 0;
-        while offset < total {
-            guard += 1;
-            if guard > 40 {
-                break;
-            }
-            let off = offset.to_string();
-            let page = self
-                .get(
-                    "playlist/get",
-                    &[
-                        ("playlist_id", id),
-                        ("extra", "tracks"),
-                        ("limit", PAGE),
-                        ("offset", &off),
-                    ],
-                )
-                .await?;
-            let rows = rows_of(&page);
-            if rows.is_empty() {
-                break;
-            }
-            offset += rows.len();
-            tracks.extend(rows);
-        }
+        let tracks = all_track_items(&body, |offset| self.playlist_page(id, offset))
+            .await?
+            .iter()
+            .filter_map(map_track)
+            .collect();
         Ok(LibraryPlaylistDetail { playlist, tracks })
     }
 
@@ -898,17 +879,8 @@ impl ServiceLibraryMutations for QobuzLibrary {
         track_ids: &[String],
         _positions: Option<&[u32]>,
     ) -> MhResult<PlaylistMutateResult> {
-        let body = self
-            .get(
-                "playlist/get",
-                &[("playlist_id", id), ("extra", "tracks"), ("limit", "1000")],
-            )
-            .await?;
-        let items = body
-            .pointer("/tracks/items")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
+        let body = self.playlist_page(id, 0).await?;
+        let items = all_track_items(&body, |offset| self.playlist_page(id, offset)).await?;
         let mut pti = Vec::new();
         for item in &items {
             let track_id = item

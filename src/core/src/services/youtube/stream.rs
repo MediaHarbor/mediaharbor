@@ -274,6 +274,12 @@ fn audio_stream_args(settings: &Settings) -> Vec<String> {
     v
 }
 
+const VIDEO_FORMAT_PREFERENCE: &str = if cfg!(target_os = "macos") {
+    "bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+} else {
+    "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+};
+
 fn video_stream_args(settings: &Settings) -> Vec<String> {
     let mut v: Vec<String> = vec![
         "--print".into(),
@@ -281,7 +287,7 @@ fn video_stream_args(settings: &Settings) -> Vec<String> {
         "--print".into(),
         "duration".into(),
         "-f".into(),
-        "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best".into(),
+        VIDEO_FORMAT_PREFERENCE.into(),
         "--no-playlist".into(),
         "--get-url".into(),
     ];
