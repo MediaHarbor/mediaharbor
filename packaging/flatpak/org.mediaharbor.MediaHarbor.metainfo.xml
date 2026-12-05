@@ -57,6 +57,21 @@
   </screenshots>
 
   <releases>
+    <release version="3.1.0" date="2026-12-05">
+      <url type="details">https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.1.0</url>
+      <description>
+        <p>Fixes for downloads and playback, and a couple of new settings:</p>
+        <ul>
+          <li>Spotify now works without Python, and the votify backend has been removed.</li>
+          <li>Qobuz playlists with more than 50 tracks download in full, and playback no longer stops before the next track.</li>
+          <li>Spotify cookie import now says what's wrong when the sign-in cookie is missing.</li>
+          <li>Local videos play with sound and stay in sync when seeking.</li>
+          <li>OrpheusDL links fall back to yt-dlp when their module isn't installed.</li>
+          <li>New installs use aria2 for faster yt-dlp downloads.</li>
+          <li>Settings can be reset to their defaults, and the library remembers its last tab.</li>
+        </ul>
+      </description>
+    </release>
     <release version="3.0.0" date="2026-10-02"/>
     <release version="2.2.0" date="2026-05-08"/>
     <release version="2.1.0" date="2026-05-07"/>
