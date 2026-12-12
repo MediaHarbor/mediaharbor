@@ -3166,7 +3166,7 @@ dependencies = [
 
 [[package]]
 name = "mediaharbor"
-version = "3.1.0"
+version = "3.1.1"
 dependencies = [
  "block2",
  "mediaharbor-core",
@@ -3189,7 +3189,7 @@ dependencies = [
 
 [[package]]
 name = "mediaharbor-core"
-version = "3.1.0"
+version = "3.1.1"
 dependencies = [
  "aes",
  "async-trait",
