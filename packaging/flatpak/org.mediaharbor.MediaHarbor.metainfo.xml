@@ -57,6 +57,12 @@
   </screenshots>
 
   <releases>
+    <release version="3.1.1" date="2026-12-12">
+      <url type="details">https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.1.1</url>
+      <description>
+        <p>Fix Apple Music downloads failing with "Could not find index.js URI in Apple Music homepage"</p>
+      </description>
+    </release>
     <release version="3.1.0" date="2026-12-05">
       <url type="details">https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.1.0</url>
       <description>

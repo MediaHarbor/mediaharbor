@@ -5,7 +5,7 @@ use rsa::pkcs1::DecodeRsaPrivateKey;
 use rsa::pkcs8::DecodePrivateKey;
 use rsa::pss::SigningKey;
 use rsa::signature::{RandomizedSigner, SignatureEncoding};
-use rsa::{Oaep, RsaPrivateKey, RsaPublicKey};
+use rsa::{Oaep, PrivateKey, PublicKey};
 use sha1::Sha1;
 use sha2::Sha256;
 
@@ -17,14 +17,14 @@ type Aes128CbcEnc = cbc::Encryptor<aes::Aes128>;
 pub struct ServiceCertificate {
     provider_id: Vec<u8>,
     serial_number: Vec<u8>,
-    public_key: RsaPublicKey,
+    public_key: PublicKey,
 }
 
 impl ServiceCertificate {}
 
 pub struct WidevineDevice {
     client_id: Vec<u8>,
-    rsa_key: RsaPrivateKey,
+    rsa_key: PrivateKey,
     is_android: bool,
 }
 
@@ -61,8 +61,8 @@ impl WidevineDevice {
         }
         let client_id = data[pos..pos + cid_len].to_vec();
 
-        let rsa_key = RsaPrivateKey::from_pkcs1_der(pk_der)
-            .or_else(|_| RsaPrivateKey::from_pkcs8_der(pk_der))
+        let rsa_key = PrivateKey::from_pkcs1_der(pk_der)
+            .or_else(|_| PrivateKey::from_pkcs8_der(pk_der))
             .map_err(|e| MhError::Parse(format!("wvd rsa key: {e}")))?;
 
         Ok(Self {
@@ -422,5 +422,43 @@ mod tests {
         let c = context_bytes(b"ENCRYPTION", b"msg", 128);
         assert!(c.starts_with(b"ENCRYPTION\x00msg"));
         assert_eq!(&c[c.len() - 4..], &128u32.to_be_bytes());
+    }
+
+    #[test]
+    fn challenge_signature_and_session_key_round_trip() {
+        use rsa::pkcs1::EncodeRsaPrivateKey;
+        use rsa::signature::Verifier;
+
+        let key = PrivateKey::new(&mut os_rng(), 2048).unwrap();
+        let der = key.to_pkcs1_der().unwrap();
+        let mut wvd = b"WVD\x02\x02\x03\x00".to_vec();
+        wvd.extend_from_slice(&(der.as_bytes().len() as u16).to_be_bytes());
+        wvd.extend_from_slice(der.as_bytes());
+        wvd.extend_from_slice(&3u16.to_be_bytes());
+        wvd.extend_from_slice(b"cid");
+        let device = WidevineDevice::from_wvd_bytes(&wvd).unwrap();
+
+        let (signed, session) = build_challenge(&device, b"pssh", b"request", 1, None).unwrap();
+        let mut signature = Vec::new();
+        for (f, v) in PbReader::new(&signed) {
+            if let (3, PbVal::Bytes(b)) = (f.0, v) {
+                signature = b.to_vec();
+            }
+        }
+        let signature = rsa::pss::Signature::try_from(signature.as_slice()).unwrap();
+        rsa::pss::VerifyingKey::<Sha1>::new(key.to_public_key())
+            .verify(&session.request, &signature)
+            .unwrap();
+
+        let session_key = rand_16();
+        let encrypted = key
+            .to_public_key()
+            .encrypt(&mut os_rng(), Oaep::<Sha1>::new(), &session_key)
+            .unwrap();
+        let decrypted = device
+            .rsa_key
+            .decrypt(Oaep::<Sha1>::new(), &encrypted)
+            .unwrap();
+        assert_eq!(decrypted, session_key);
     }
 }

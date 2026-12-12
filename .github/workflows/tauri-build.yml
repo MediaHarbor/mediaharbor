@@ -194,7 +194,7 @@ jobs:
           mkdir -p out
           # Linux
           find target -path '*/bundle/deb/*.deb'            -exec cp {} out/ \; 2>/dev/null || true
-          find target -path '*/bundle/appimage/*.AppImage'  -exec cp {} out/ \; 2>/dev/null || true
+          find target -path '*/bundle/appimage/MediaHarbor_*.AppImage'  -exec cp {} out/ \; 2>/dev/null || true
           find target -path '*/bundle/appimage/*.zsync'     -exec cp {} out/ \; 2>/dev/null || true
           # Windows (x64 and ARM64)
           find target -path '*/bundle/msi/*.msi'            -exec cp {} out/ \; 2>/dev/null || true
