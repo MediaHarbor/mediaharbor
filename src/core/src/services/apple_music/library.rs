@@ -76,7 +76,7 @@ impl AppleMusicLibrary {
                 }
             }
         }
-        let token = crate::services::apple_music::playback::get_developer_token().await?;
+        let token = crate::services::apple_music::playback::get_webplay_token().await?;
         let cached = CachedToken {
             token: token.clone(),
             expires_at: Instant::now() + Duration::from_secs(3600),

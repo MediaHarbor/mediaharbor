@@ -47,8 +47,6 @@ static JWT_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static ASSETS_INDEX_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"/(assets/index[~-][^/\x22]+\.js)").unwrap());
-static ASSETS_INDEX_LEGACY_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"/(assets/index-legacy[~-][^/\x22]+\.js)").unwrap());
 static TTML_P_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?s)<p\b([^>]*)>(.*?)</p>"#).unwrap());
 static TTML_SPAN_RE: LazyLock<Regex> =
@@ -409,7 +407,7 @@ impl AppleMusicService {
                 return Ok(t.to_string());
             }
         }
-        let token = get_developer_token().await?;
+        let token = get_webplay_token().await?;
         {
             let mut cache = self.dev_token_cache.lock().unwrap();
             cache.set(token.clone());
@@ -1817,50 +1815,6 @@ fn build_apple_cookie_header(cookies_path: &str) -> String {
         }
     }
     pairs.join("; ")
-}
-
-pub async fn get_developer_token() -> MhResult<String> {
-    let client = reqwest::ClientBuilder::new()
-        .user_agent(UA_CHROME_LATEST)
-        .redirect(reqwest::redirect::Policy::limited(5))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(MhError::Network)?;
-
-    let html = client
-        .get(APPLE_MUSIC_HOMEPAGE)
-        .send()
-        .await
-        .map_err(MhError::Network)?
-        .text()
-        .await
-        .map_err(MhError::Network)?;
-
-    let js_path = ASSETS_INDEX_LEGACY_RE
-        .captures(&html)
-        .and_then(|c| c.get(1).map(|m| m.as_str().to_string()))
-        .ok_or_else(|| {
-            MhError::Parse("Could not find index.js URI in Apple Music homepage".into())
-        })?;
-
-    let js_url = format!("{}/{}", APPLE_MUSIC_HOMEPAGE, js_path);
-    let js = client
-        .get(&js_url)
-        .send()
-        .await
-        .map_err(MhError::Network)?
-        .text()
-        .await
-        .map_err(MhError::Network)?;
-
-    let token = JWT_RE
-        .captures(&js)
-        .and_then(|c| c.get(1).map(|m| m.as_str().to_string()))
-        .ok_or_else(|| {
-            MhError::Parse("Could not extract developer token from Apple Music JS".into())
-        })?;
-
-    Ok(token)
 }
 
 fn jwt_payload(token: &str) -> Option<Value> {
@@ -3758,5 +3712,21 @@ mod hls_selection_tests {
             select_video_variant(&only_4k, "https://x/", 720, &["h264".to_string()]).unwrap(),
             "https://x/v2160/prog.m3u8"
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "hits the live Apple Music site"]
+    async fn live_webplay_token_is_accepted_by_the_catalog() {
+        let token = get_webplay_token().await.unwrap();
+        let status = build_apple_client()
+            .unwrap()
+            .get(format!("{AMP_API_URL}/v1/catalog/us/search"))
+            .query(&[("term", "daft punk"), ("types", "songs"), ("limit", "1")])
+            .headers(apple_headers(&token, ""))
+            .send()
+            .await
+            .unwrap()
+            .status();
+        assert!(status.is_success(), "{status}");
     }
 }
