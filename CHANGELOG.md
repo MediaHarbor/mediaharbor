@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1] - 2026-12-12
+
+### Fixed
+
+- Fix Apple Music downloads failing with "Could not find index.js URI in Apple Music homepage" ([`6543076`](https://github.com/MediaHarbor/mediaharbor/commit/65430765f0b65e30edee9b36b9a505400837a8c5))
+- Update `rsa` to 0.10.0, which fixes the Marvin timing attack ([`cded36b`](https://github.com/MediaHarbor/mediaharbor/commit/cded36b5b1573cebb6ea239a28379a3928a7abfe))
+
 ## [3.1.0] - 2026-12-05
 
 _If you are upgrading: the votify backend is gone, so Spotify downloads that used it now go through the native downloader, and Spotify no longer needs Python._
@@ -88,6 +95,7 @@ _If you are upgrading: settings are migrated on first launch, and the 2.x file i
 
 _Changes in this and earlier releases are listed on [GitHub Releases](https://github.com/MediaHarbor/mediaharbor/releases)._
 
+[3.1.1]: https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.1.1
 [3.1.0]: https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.1.0
 [3.0.0]: https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.0.0
 [2.2.0]: https://github.com/MediaHarbor/mediaharbor/releases/tag/v2.2.0
