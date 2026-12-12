@@ -26,7 +26,7 @@ sha1 = "0.11"
 sha2 = "0.11"
 hmac = "0.13"
 cmac = "0.8"
-rsa = { version = "0.10.0-rc.18", features = ["sha1", "sha2"] }
+rsa = { version = "0.10", features = ["sha1"] }
 base64 = "0.23"
 
 notify = "8"
