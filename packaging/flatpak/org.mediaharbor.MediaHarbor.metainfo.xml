@@ -57,6 +57,17 @@
   </screenshots>
 
   <releases>
+    <release version="3.1.2" date="2026-12-18">
+      <url type="details">https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.1.2</url>
+      <description>
+        <p>Fixes for Tidal and download quality:</p>
+        <ul>
+          <li>Tidal downloads and playback work again in places like Canada, where they failed with an HTTP 403 error.</li>
+          <li>Fixed some downloads ignoring the quality picked in the download dialog.</li>
+        </ul>
+        <p>Thanks to Lunality and OP Torco for reporting the Tidal bug.</p>
+      </description>
+    </release>
     <release version="3.1.1" date="2026-12-12">
       <url type="details">https://github.com/MediaHarbor/mediaharbor/releases/tag/v3.1.1</url>
       <description>
