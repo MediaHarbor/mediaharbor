@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.2] - 2026-12-18
+
+### Fixed
+
+- Fix Tidal downloads and playback failing with "Tidal segment HTTP 403" in some regions, such as Canada ([`b14eeb5`](https://github.com/MediaHarbor/mediaharbor/commit/b14eeb53bdeadd2748f1ad23aaafd54d3ef5b348)) (reported by @Lunality2000 and OP Torco)
+- Respect the download dialog's quality for Tidal, Qobuz, Deezer and YT Music, ignored since 3.0.0 ([`b86ea4e`](https://github.com/MediaHarbor/mediaharbor/commit/b86ea4e64a6187b4b8b49b4f221dad8bf8ea68de))
+
 ## [3.1.1] - 2026-12-12
 
 ### Fixed
