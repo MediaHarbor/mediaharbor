@@ -248,6 +248,7 @@ pub struct DownloadMetadata {
     pub album: Option<String>,
     pub thumbnail: Option<String>,
     pub platform: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub quality: Option<String>,
 }
 
@@ -257,7 +258,8 @@ pub struct StartYtMusicDownloadRequest {
     pub url: String,
     pub output_dir: String,
     /// Shadows the flattened `meta.quality`, which has the same name and type
-    /// and lands in the same JSON object. This field is the one that wins.
+    /// and lands in the same JSON object. It wins only because an empty
+    /// `meta.quality` is not serialized.
     pub quality: Option<String>,
     #[serde(flatten)]
     pub meta: DownloadMetadata,
@@ -1221,4 +1223,34 @@ pub struct ServicePlaylistChangedEvent {
     pub change: String,
     #[serde(default)]
     pub snapshot_id: Option<String>,
+}
+
+#[cfg(test)]
+mod download_request_tests {
+    use super::{StartStreamripDownloadRequest, StartYtMusicDownloadRequest};
+
+    #[test]
+    fn a_streamrip_request_keeps_its_quality_through_a_round_trip() {
+        let req: StartStreamripDownloadRequest = serde_json::from_value(serde_json::json!({
+            "url": "https://tidal.com/track/35223314",
+            "outputDir": "/tmp",
+            "quality": 1,
+            "title": "Take Me Home, Country Roads",
+        }))
+        .unwrap();
+        let value = serde_json::to_value(&req).unwrap();
+        assert_eq!(value["quality"], serde_json::json!(1));
+    }
+
+    #[test]
+    fn a_yt_music_request_keeps_its_quality_through_a_round_trip() {
+        let req: StartYtMusicDownloadRequest = serde_json::from_value(serde_json::json!({
+            "url": "https://music.youtube.com/watch?v=x",
+            "outputDir": "/tmp",
+            "quality": "128K",
+        }))
+        .unwrap();
+        let value = serde_json::to_value(&req).unwrap();
+        assert_eq!(value["quality"], serde_json::json!("128K"));
+    }
 }
