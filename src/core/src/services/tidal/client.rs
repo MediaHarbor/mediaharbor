@@ -736,6 +736,12 @@ impl TidalClient {
                 .send()
                 .await
                 .map_err(MhError::Network)?;
+            if !resp.status().is_success() {
+                return Err(MhError::Other(format!(
+                    "Tidal segment HTTP {}",
+                    resp.status().as_u16()
+                )));
+            }
             let mut stream = resp.bytes_stream();
             while let Some(chunk) = stream.next().await {
                 let chunk = chunk.map_err(MhError::Network)?;
