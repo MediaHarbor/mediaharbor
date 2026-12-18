@@ -21,7 +21,7 @@ use crate::services::common::pipeline::tagger::{one, tag_file, TrackMetadata};
 use crate::services::common::pipeline::{AlbumInfo, PlaylistInfo, TrackOutcome};
 use crate::services::common::video::{parse_height, run_ffmpeg_with_progress};
 
-const BASE: &str = "https://api.tidalhifi.com/v1";
+const BASE: &str = "https://api.tidal.com/v1";
 const AUTH_URL: &str = "https://auth.tidal.com/v1/oauth2";
 
 pub const TIDAL_CLIENT_ID: &str = "lw3vR6GE1vtNBsjv";
