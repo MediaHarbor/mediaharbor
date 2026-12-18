@@ -120,6 +120,50 @@ fn attr_of(tag: &str, name: &str) -> Option<String> {
     None
 }
 
+fn dash_segment_urls(mpd: &str) -> Vec<String> {
+    let get_attr = |tag: &str, attr: &str| -> Option<String> {
+        let re = regex::Regex::new(&format!(
+            r#"<{tag}[^>]+{attr}="([^"]+)""#,
+            tag = tag,
+            attr = attr
+        ))
+        .ok()?;
+        re.captures(mpd).and_then(|c| c.get(1)).map(|m| {
+            quick_xml::escape::unescape(m.as_str())
+                .map(|v| v.into_owned())
+                .unwrap_or_else(|_| m.as_str().to_string())
+        })
+    };
+
+    let init_url = get_attr("SegmentTemplate", "initialization").unwrap_or_default();
+    let media_template = get_attr("SegmentTemplate", "media").unwrap_or_default();
+    let start_number: u64 = get_attr("SegmentTemplate", "startNumber")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+
+    let s_re = regex::Regex::new(r"<S\s[^>]*>").unwrap();
+    let r_re = regex::Regex::new(r#"r="(\d+)""#).ok();
+    let mut total_segments: u64 = 0;
+    for m in s_re.find_iter(mpd) {
+        let tag = m.as_str();
+        let r_val: u64 = r_re
+            .as_ref()
+            .and_then(|re| re.captures(tag))
+            .and_then(|c| c.get(1))
+            .and_then(|m| m.as_str().parse().ok())
+            .unwrap_or(0);
+        total_segments += r_val + 1;
+    }
+
+    let mut urls = vec![init_url];
+    for i in 0..total_segments {
+        let seg_url = media_template.replace("$Number$", &(start_number + i).to_string());
+        urls.push(seg_url);
+    }
+
+    urls
+}
+
 /// A Tidal representation names itself `FORMAT,RATE,DEPTH` — `FLAC_HIRES,44100,24`.
 /// For hi-res that id is the only place the bit depth is published, so without it
 /// the label falls back to a guess.
@@ -482,7 +526,7 @@ impl TidalClient {
         mpd: &str,
         mut served: ServedSpec,
     ) -> MhResult<Downloadable> {
-        let segments = self.parse_dash_manifest_inner(mpd)?;
+        let segments = dash_segment_urls(mpd);
         let (init_url, segment_urls) = if segments.is_empty() {
             (String::new(), vec![])
         } else {
@@ -522,48 +566,6 @@ impl TidalClient {
             needs_remux,
             served,
         })
-    }
-
-    fn parse_dash_manifest_inner(&self, mpd: &str) -> MhResult<Vec<String>> {
-        let get_attr = |tag: &str, attr: &str| -> Option<String> {
-            let re = regex::Regex::new(&format!(
-                r#"<{tag}[^>]+{attr}="([^"]+)""#,
-                tag = tag,
-                attr = attr
-            ))
-            .ok()?;
-            re.captures(mpd)
-                .and_then(|c| c.get(1))
-                .map(|m| m.as_str().to_string())
-        };
-
-        let init_url = get_attr("SegmentTemplate", "initialization").unwrap_or_default();
-        let media_template = get_attr("SegmentTemplate", "media").unwrap_or_default();
-        let start_number: u64 = get_attr("SegmentTemplate", "startNumber")
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(1);
-
-        let s_re = regex::Regex::new(r"<S\s[^>]*>").unwrap();
-        let r_re = regex::Regex::new(r#"r="(\d+)""#).ok();
-        let mut total_segments: u64 = 0;
-        for m in s_re.find_iter(mpd) {
-            let tag = m.as_str();
-            let r_val: u64 = r_re
-                .as_ref()
-                .and_then(|re| re.captures(tag))
-                .and_then(|c| c.get(1))
-                .and_then(|m| m.as_str().parse().ok())
-                .unwrap_or(0);
-            total_segments += r_val + 1;
-        }
-
-        let mut urls = vec![init_url];
-        for i in 0..total_segments {
-            let seg_url = media_template.replace("$Number$", &(start_number + i).to_string());
-            urls.push(seg_url);
-        }
-
-        Ok(urls)
     }
 
     async fn download_dash(
@@ -1607,7 +1609,22 @@ impl TidalClient {
 
 #[cfg(test)]
 mod manifest_tests {
-    use super::{attr_of, best_representation, representation_id_spec};
+    use super::{attr_of, best_representation, dash_segment_urls, representation_id_spec};
+
+    #[test]
+    fn segment_urls_unescape_the_xml_ampersands() {
+        let mpd = r#"<MPD><SegmentTemplate timescale="44100" initialization="https://sp-ad-cf.audio.tidal.com/t/0.mp4?Policy=p&amp;Signature=s&amp;Key-Pair-Id=k" media="https://sp-ad-cf.audio.tidal.com/t/$Number$.mp4?Policy=p&amp;Signature=s&amp;Key-Pair-Id=k" startNumber="1"><SegmentTimeline><S d="176128" r="1"/><S d="1000"/></SegmentTimeline></SegmentTemplate></MPD>"#;
+        let urls = dash_segment_urls(mpd);
+        assert_eq!(
+            urls,
+            vec![
+                "https://sp-ad-cf.audio.tidal.com/t/0.mp4?Policy=p&Signature=s&Key-Pair-Id=k",
+                "https://sp-ad-cf.audio.tidal.com/t/1.mp4?Policy=p&Signature=s&Key-Pair-Id=k",
+                "https://sp-ad-cf.audio.tidal.com/t/2.mp4?Policy=p&Signature=s&Key-Pair-Id=k",
+                "https://sp-ad-cf.audio.tidal.com/t/3.mp4?Policy=p&Signature=s&Key-Pair-Id=k",
+            ]
+        );
+    }
 
     /// The bit depth is published nowhere else: `playbackinfo` omits it for hi-res,
     /// so without the id the label fell back to a guess of 24.
